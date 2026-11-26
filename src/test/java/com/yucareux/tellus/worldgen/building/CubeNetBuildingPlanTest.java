@@ -6,11 +6,14 @@ import com.yucareux.tellus.world.data.osm.OsmBuildingMetadata;
 import com.yucareux.tellus.world.data.osm.RoadClass;
 import com.yucareux.tellus.world.data.osm.RoadFeature;
 import com.yucareux.tellus.world.data.osm.RoadMode;
+import com.yucareux.tellus.worldgen.global.CubeNetFeatureProjector;
 import com.yucareux.tellus.worldgen.global.CubeNetFeatureRasterizer;
 import com.yucareux.tellus.worldgen.global.CubeNetLayout;
 import com.yucareux.tellus.worldgen.global.SphereWorldModel;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.Set;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
@@ -264,6 +267,93 @@ class CubeNetBuildingPlanTest {
          () -> CubeNetBuildingPlan.needsNeighborhood(MODEL, CubeNetLayout.standard(256), tiny, face, HOUSE));
    }
 
+   @Test
+   void foundationSamplingUsesFourByFourMedianInsteadOfCentroidOutlier() {
+      var face = CubeNetLayout.Face.POS_Z;
+      var feature = building(face, 30, false, 0, rectangle(U + 0.25, V + 0.25, U + 24.25, V + 24.25));
+      var centroid = CubeNetFeatureProjector.project(MODEL, LAYOUT, feature.centroidLat(), feature.centroidLon()).orElseThrow();
+      int centroidPlanarX = (int)Math.floor(centroid.planarX());
+      int centroidPlanarZ = (int)Math.floor(centroid.planarZ());
+      var origin = LAYOUT.toPlanar(new CubeNetLayout.FacePoint(face, U + 0.5, V + 0.5));
+      int baseX = (int)Math.floor(origin.x());
+
+      OptionalInt sampled = CubeNetBuildingPlan.sampleFoundationHeight(MODEL, LAYOUT, feature, List.of(), (px, pz) -> {
+         if (px == centroidPlanarX && pz == centroidPlanarZ) return 200;
+         return 80 + Math.max(0, (px - baseX) / 4);
+      });
+      assertTrue(sampled.isPresent());
+      assertTrue(sampled.getAsInt() >= 80 && sampled.getAsInt() <= 86,
+         "expected 4x4 interior median on slope instead of centroid outlier 200, got " + sampled.getAsInt());
+   }
+
+   @Test
+   void multiPartFoundationSamplingMatchesParentFootprintAndOmitsParentConsistently() {
+      var face = CubeNetLayout.Face.POS_Z;
+      String group = "shared-campus-block";
+      var parent = buildingWithKind(face, OsmBuildingKind.FOOTPRINT, 100, group, true, 0,
+         rectangle(U + 0.25, V + 0.25, U + 32.25, V + 24.25));
+      var groundLeft = buildingWithKind(face, OsmBuildingKind.PART, 101, group, false, 0,
+         rectangle(U + 0.25, V + 0.25, U + 16.25, V + 24.25));
+      var groundRight = buildingWithKind(face, OsmBuildingKind.PART, 102, group, false, 0,
+         rectangle(U + 16.25, V + 0.25, U + 32.25, V + 24.25));
+      var elevatedBridge = buildingWithKind(face, OsmBuildingKind.PART, 103, group, false, 6.4,
+         rectangle(U + 24.25, V + 8.25, U + 32.25, V + 16.25));
+
+      var origin = LAYOUT.toPlanar(new CubeNetLayout.FacePoint(face, U + 0.5, V + 0.5));
+      int baseX = (int)Math.floor(origin.x());
+      java.util.function.IntBinaryOperator slope = (px, pz) -> 80 + Math.max(0, px - baseX);
+
+      // With parent FOOTPRINT present: all parts match parent foundation height regardless of order.
+      List<OsmBuildingFeature> withParent = List.of(elevatedBridge, groundRight, parent, groundLeft);
+      List<OsmBuildingFeature> withParentRev = List.of(groundLeft, parent, groundRight, elevatedBridge);
+      int parentHeight = CubeNetBuildingPlan.sampleFoundationHeight(MODEL, LAYOUT, parent, List.of(), slope).orElseThrow();
+      assertEquals(parentHeight, CubeNetBuildingPlan.sampleFoundationHeight(MODEL, LAYOUT, groundLeft, withParent, slope).orElseThrow());
+      assertEquals(parentHeight, CubeNetBuildingPlan.sampleFoundationHeight(MODEL, LAYOUT, elevatedBridge, withParent, slope).orElseThrow());
+      assertEquals(parentHeight, CubeNetBuildingPlan.sampleFoundationHeight(MODEL, LAYOUT, elevatedBridge, withParentRev, slope).orElseThrow());
+
+      // With parent FOOTPRINT omitted: ground-contact parts form the shared reference group (elevated excluded).
+      List<OsmBuildingFeature> withoutParent = List.of(elevatedBridge, groundRight, groundLeft);
+      List<OsmBuildingFeature> withoutParentRev = List.of(groundLeft, groundRight, elevatedBridge);
+      int expectedGroundGroup = CubeNetBuildingPlan.sampleFoundationHeight(MODEL, LAYOUT, groundLeft, withoutParent, slope).orElseThrow();
+      assertEquals(expectedGroundGroup, CubeNetBuildingPlan.sampleFoundationHeight(MODEL, LAYOUT, groundRight, withoutParentRev, slope).orElseThrow());
+      assertEquals(expectedGroundGroup, CubeNetBuildingPlan.sampleFoundationHeight(MODEL, LAYOUT, elevatedBridge, withoutParent, slope).orElseThrow());
+      assertEquals(expectedGroundGroup, CubeNetBuildingPlan.sampleFoundationHeight(MODEL, LAYOUT, elevatedBridge, withoutParentRev, slope).orElseThrow());
+
+      // When all parts are elevated: union of all parts is used deterministically.
+      var elevatedLeft = buildingWithKind(face, OsmBuildingKind.PART, 201, "all-elevated", false, 4.0,
+         rectangle(U + 0.25, V + 0.25, U + 12.25, V + 12.25));
+      var elevatedRight = buildingWithKind(face, OsmBuildingKind.PART, 202, "all-elevated", false, 8.0,
+         rectangle(U + 20.25, V + 0.25, U + 32.25, V + 12.25));
+      int allElevA = CubeNetBuildingPlan.sampleFoundationHeight(MODEL, LAYOUT, elevatedLeft, List.of(elevatedRight), slope).orElseThrow();
+      int allElevB = CubeNetBuildingPlan.sampleFoundationHeight(MODEL, LAYOUT, elevatedRight, List.of(elevatedLeft), slope).orElseThrow();
+      assertEquals(allElevA, allElevB);
+   }
+
+   @Test
+   void thinDiagonalFootprintFallsBackToExteriorRingVerticesInsteadOfMissingAllGridPoints() {
+      var face = CubeNetLayout.Face.POS_Z;
+      // Thin L-shaped ribbon hugging the minU and minV edges (0.05 wide):
+      // all 16 4x4 interior grid points lie strictly outside the polygon, triggering vertex fallback.
+      double[][] thinL = new double[][]{
+         {U + 0.25, V + 0.25},
+         {U + 20.25, V + 0.25},
+         {U + 20.25, V + 0.30},
+         {U + 0.30, V + 0.30},
+         {U + 0.30, V + 10.25},
+         {U + 0.25, V + 10.25},
+         {U + 0.25, V + 0.25}
+      };
+      var thin = building(face, 150, false, 0, thinL);
+      var origin = LAYOUT.toPlanar(new CubeNetLayout.FacePoint(face, U + 0.5, V + 0.5));
+      int baseX = (int)Math.floor(origin.x());
+      int baseZ = (int)Math.floor(origin.z());
+
+      OptionalInt sampled = CubeNetBuildingPlan.sampleFoundationHeight(MODEL, LAYOUT, thin, List.of(),
+         (px, pz) -> 90 + (px - baseX) + (pz - baseZ));
+      assertTrue(sampled.isPresent());
+      assertEquals(100, sampled.getAsInt());
+   }
+
    private static void assertNoNeighborhood(OsmBuildingFeature feature, CubeNetLayout.Face face,
       BuildingProfile profile, CubeNetBuildingPlan.Fallback expected) {
       assertFalse(CubeNetBuildingPlan.needsNeighborhood(MODEL, LAYOUT, feature, face, profile));
@@ -281,6 +371,12 @@ class CubeNetBuildingPlanTest {
    }
 
    private static OsmBuildingFeature building(CubeNetLayout.Face face, long id, boolean hasParts, double minHeight, double[][]... rings) {
+      return buildingWithKind(face, minHeight > 0 ? OsmBuildingKind.PART : OsmBuildingKind.FOOTPRINT,
+         id, "building-" + id, hasParts, minHeight, rings);
+   }
+
+   private static OsmBuildingFeature buildingWithKind(CubeNetLayout.Face face, OsmBuildingKind kind,
+      long id, String buildingId, boolean hasParts, double minHeight, double[][]... rings) {
       double[][] lons = new double[rings.length][], lats = new double[rings.length][];
       for (int ring = 0; ring < rings.length; ring++) {
          lons[ring] = new double[rings[ring].length]; lats[ring] = new double[rings[ring].length];
@@ -289,9 +385,9 @@ class CubeNetBuildingPlanTest {
             lons[ring][point] = geo.longitude(); lats[ring][point] = geo.latitude();
          }
       }
-      return new OsmBuildingFeature(minHeight > 0 ? OsmBuildingKind.PART : OsmBuildingKind.FOOTPRINT, id,
-         "building-" + id, hasParts, new OsmBuildingMetadata("house", null, null, "native-test", 2,
-            "gabled", null, null, null, null), 11, minHeight, lons, lats);
+      return new OsmBuildingFeature(kind, id, buildingId, hasParts,
+         new OsmBuildingMetadata("house", null, null, "native-test", 2, "gabled", null, null, null, null),
+         11, minHeight, lons, lats);
    }
 
    private static RoadFeature road(CubeNetLayout.Face face, long id, RoadMode mode, double x1, double z1, double x2, double z2) {

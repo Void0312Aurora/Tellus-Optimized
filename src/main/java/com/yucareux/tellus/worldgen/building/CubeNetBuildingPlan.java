@@ -1,6 +1,7 @@
 package com.yucareux.tellus.worldgen.building;
 
 import com.yucareux.tellus.world.data.osm.OsmBuildingFeature;
+import com.yucareux.tellus.world.data.osm.OsmBuildingKind;
 import com.yucareux.tellus.world.data.osm.RoadFeature;
 import com.yucareux.tellus.world.data.osm.RoadMode;
 import com.yucareux.tellus.worldgen.global.CubeNetFeatureProjector;
@@ -8,8 +9,13 @@ import com.yucareux.tellus.worldgen.global.CubeNetFeatureRasterizer;
 import com.yucareux.tellus.worldgen.global.CubeNetLayout;
 import com.yucareux.tellus.worldgen.global.SphereWorldModel;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.function.IntBinaryOperator;
 
 /**
  * Whole-building plan in canonical face U/V cells, shared by all chunks and
@@ -103,6 +109,200 @@ public final class CubeNetBuildingPlan {
       BuildingBlueprint blueprint = TellusBuildingBlueprints.createInGrid(groupId, feature, profile, worldSeed,
          baseY, floorY, roofBaseY, topY, bounds.minX(), bounds.maxX(), bounds.minZ(), bounds.maxZ(), entrance);
       return new CubeNetBuildingPlan(blueprint, footprint, fallback);
+   }
+
+   public static OptionalInt sampleFoundationHeight(
+      SphereWorldModel model,
+      CubeNetLayout layout,
+      OsmBuildingFeature building,
+      List<OsmBuildingFeature> candidateFeatures,
+      IntBinaryOperator planarSurfaceY
+   ) {
+      Objects.requireNonNull(model, "model");
+      Objects.requireNonNull(layout, "layout");
+      Objects.requireNonNull(building, "building");
+      Objects.requireNonNull(planarSurfaceY, "planarSurfaceY");
+      if (model.config().faceBlocks() != layout.faceSize()) throw new IllegalArgumentException("model/layout face size mismatch");
+      List<OsmBuildingFeature> refs = resolveFoundationReferenceFeatures(building, candidateFeatures);
+      double minLat = Double.POSITIVE_INFINITY, maxLat = Double.NEGATIVE_INFINITY;
+      double minLon = Double.POSITIVE_INFINITY, maxLon = Double.NEGATIVE_INFINITY;
+      for (OsmBuildingFeature ref : refs) {
+         minLat = Math.min(minLat, ref.minLat());
+         maxLat = Math.max(maxLat, ref.maxLat());
+         minLon = Math.min(minLon, ref.minLon());
+         maxLon = Math.max(maxLon, ref.maxLon());
+      }
+      List<Integer> samples = new ArrayList<>();
+      Set<Long> seenPlanarCells = new HashSet<>();
+      for (int row = 0; row < 4; row++) {
+         double lat = minLat + (maxLat - minLat) * (row + 0.5) / 4.0;
+         for (int col = 0; col < 4; col++) {
+            double lon = minLon + (maxLon - minLon) * (col + 0.5) / 4.0;
+            if (anyContainsLonLat(refs, lon, lat)) {
+               sampleProjectedPlanarCell(model, layout, lat, lon, seenPlanarCells, samples, planarSurfaceY);
+            }
+         }
+      }
+      if (samples.isEmpty()) {
+         for (OsmBuildingFeature ref : refs) {
+            int points = ref.pointCount(0);
+            for (int i = 0; i < points; i++) {
+               sampleProjectedPlanarCell(model, layout, ref.latAt(0, i), ref.lonAt(0, i),
+                  seenPlanarCells, samples, planarSurfaceY);
+            }
+         }
+      }
+      if (samples.isEmpty()) {
+         sampleProjectedPlanarCell(model, layout, building.centroidLat(), building.centroidLon(),
+            seenPlanarCells, samples, planarSurfaceY);
+      }
+      if (samples.isEmpty()) {
+         return OptionalInt.empty();
+      }
+      samples.sort(Integer::compare);
+      return OptionalInt.of(samples.get(samples.size() / 2));
+   }
+
+   public static List<OsmBuildingFeature> resolveFoundationReferenceFeatures(
+      OsmBuildingFeature building,
+      List<OsmBuildingFeature> candidateFeatures
+   ) {
+      Objects.requireNonNull(building, "building");
+      String buildingId = building.buildingId();
+      if (building.kind() != OsmBuildingKind.PART || buildingId == null || buildingId.isBlank()) {
+         return List.of(building);
+      }
+      List<OsmBuildingFeature> group = new ArrayList<>();
+      group.add(building);
+      if (candidateFeatures != null) {
+         for (OsmBuildingFeature candidate : candidateFeatures) {
+            if (candidate != null && buildingId.equals(candidate.buildingId())) {
+               group.add(candidate);
+            }
+         }
+      }
+      List<OsmBuildingFeature> unique = deduplicateSorted(group);
+      OsmBuildingFeature footprint = null;
+      List<OsmBuildingFeature> groundParts = new ArrayList<>();
+      List<OsmBuildingFeature> allParts = new ArrayList<>();
+      for (OsmBuildingFeature member : unique) {
+         if (member.kind() == OsmBuildingKind.FOOTPRINT) {
+            if (footprint == null || member.featureId() < footprint.featureId()) {
+               footprint = member;
+            }
+         } else if (member.kind() == OsmBuildingKind.PART) {
+            allParts.add(member);
+            if (member.minHeightMeters() <= 0.0) {
+               groundParts.add(member);
+            }
+         }
+      }
+      if (footprint != null) {
+         return List.of(footprint);
+      }
+      if (!groundParts.isEmpty()) {
+         return List.copyOf(groundParts);
+      }
+      return allParts.isEmpty() ? List.of(building) : List.copyOf(allParts);
+   }
+
+   public static List<OsmBuildingFeature> mergeUniqueBuildings(
+      List<OsmBuildingFeature> primary,
+      List<OsmBuildingFeature> secondary
+   ) {
+      List<OsmBuildingFeature> combined = new ArrayList<>();
+      if (primary != null) {
+         for (OsmBuildingFeature feature : primary) {
+            if (feature != null) combined.add(feature);
+         }
+      }
+      if (secondary != null) {
+         for (OsmBuildingFeature feature : secondary) {
+            if (feature != null) combined.add(feature);
+         }
+      }
+      return deduplicateSorted(combined);
+   }
+
+   public static int compareBuildingIdentity(OsmBuildingFeature a, OsmBuildingFeature b) {
+      if (a == b) return 0;
+      int cmp = Long.compare(a.featureId(), b.featureId());
+      if (cmp != 0) return cmp;
+      cmp = Comparator.<String>nullsFirst(String::compareTo).compare(a.buildingId(), b.buildingId());
+      if (cmp != 0) return cmp;
+      cmp = Double.compare(a.minHeightMeters(), b.minHeightMeters());
+      if (cmp != 0) return cmp;
+      cmp = Double.compare(a.heightMeters(), b.heightMeters());
+      if (cmp != 0) return cmp;
+      cmp = Double.compare(a.minLat(), b.minLat());
+      if (cmp != 0) return cmp;
+      cmp = Double.compare(a.maxLat(), b.maxLat());
+      if (cmp != 0) return cmp;
+      cmp = Double.compare(a.minLon(), b.minLon());
+      if (cmp != 0) return cmp;
+      cmp = Double.compare(a.maxLon(), b.maxLon());
+      if (cmp != 0) return cmp;
+      cmp = Double.compare(a.centroidLat(), b.centroidLat());
+      if (cmp != 0) return cmp;
+      cmp = Double.compare(a.centroidLon(), b.centroidLon());
+      if (cmp != 0) return cmp;
+      cmp = Integer.compare(a.partCount(), b.partCount());
+      if (cmp != 0) return cmp;
+      for (int part = 0; part < a.partCount(); part++) {
+         cmp = Integer.compare(a.pointCount(part), b.pointCount(part));
+         if (cmp != 0) return cmp;
+         for (int i = 0; i < a.pointCount(part); i++) {
+            cmp = Double.compare(a.latAt(part, i), b.latAt(part, i));
+            if (cmp != 0) return cmp;
+            cmp = Double.compare(a.lonAt(part, i), b.lonAt(part, i));
+            if (cmp != 0) return cmp;
+         }
+      }
+      return 0;
+   }
+
+   private static List<OsmBuildingFeature> deduplicateSorted(List<OsmBuildingFeature> input) {
+      if (input.isEmpty()) return List.of();
+      List<OsmBuildingFeature> sorted = new ArrayList<>(input);
+      sorted.sort((a, b) -> {
+         int cmp = Integer.compare(a.kind().ordinal(), b.kind().ordinal());
+         return cmp != 0 ? cmp : compareBuildingIdentity(a, b);
+      });
+      List<OsmBuildingFeature> unique = new ArrayList<>(sorted.size());
+      OsmBuildingFeature prev = null;
+      for (OsmBuildingFeature current : sorted) {
+         if (prev == null || current.kind() != prev.kind() || compareBuildingIdentity(prev, current) != 0) {
+            unique.add(current);
+            prev = current;
+         }
+      }
+      return List.copyOf(unique);
+   }
+
+   private static boolean anyContainsLonLat(List<OsmBuildingFeature> features, double lon, double lat) {
+      for (OsmBuildingFeature feature : features) {
+         if (feature.containsLonLat(lon, lat)) return true;
+      }
+      return false;
+   }
+
+   private static void sampleProjectedPlanarCell(
+      SphereWorldModel model,
+      CubeNetLayout layout,
+      double lat,
+      double lon,
+      Set<Long> seenPlanarCells,
+      List<Integer> samples,
+      IntBinaryOperator planarSurfaceY
+   ) {
+      var projected = CubeNetFeatureProjector.project(model, layout, lat, lon).orElse(null);
+      if (projected == null) return;
+      int planarX = (int)Math.floor(projected.planarX());
+      int planarZ = (int)Math.floor(projected.planarZ());
+      long key = ((long)planarX << 32) ^ (planarZ & 0xffffffffL);
+      if (seenPlanarCells.add(key)) {
+         samples.add(planarSurfaceY.applyAsInt(planarX, planarZ));
+      }
    }
 
    public BuildingBlueprint blueprint() { return this.blueprint; }

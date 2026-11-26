@@ -60,6 +60,13 @@ public final class TellusOsmBuildingSource implements TellusCacheHandle {
    private static final int PMTILES_TILETYPE_MVT = 1;
    private static final String BUILDING_LAYER_NAME = "building";
    private static final String BUILDING_PART_LAYER_NAME = "building_part";
+   private static final double METERS_PER_LEVEL = 3.2;
+   private static final String[] FLOOR_HEIGHT_KEYS = {
+      "num_floors", "floors", "building_levels", "building:levels", "level"
+   };
+   private static final String[] MIN_FLOOR_KEYS = {
+      "min_floor", "min_level", "building:min_level"
+   };
    private static final byte[] EMPTY_TILE_PAYLOAD = new byte[0];
    private final Path cacheRoot;
    private final PmTilesRangeReader pmTilesReader;
@@ -167,7 +174,7 @@ public final class TellusOsmBuildingSource implements TellusCacheHandle {
       }
    }
 
-   private void applyHeightRasters(List<OsmBuildingFeature> features) {
+   void applyHeightRasters(List<OsmBuildingFeature> features) {
       if (!this.heightRasters.enabled() || features.isEmpty()) {
          return;
       }
@@ -498,6 +505,11 @@ public final class TellusOsmBuildingSource implements TellusCacheHandle {
       }
    }
 
+   OsmBuildingTile parseVectorTile(byte[] payload, int zoom, int tileX, int tileY) {
+      TileKey key = new TileKey(zoom, tileX, tileY);
+      return this.parseVectorTile(payload, tileBounds(key), key);
+   }
+
    private OsmBuildingTile parseVectorTile(byte[] payload, TileGeoBounds bounds, TileKey key) {
       if (payload.length == 0) {
          return OsmBuildingTile.empty();
@@ -640,56 +652,50 @@ public final class TellusOsmBuildingSource implements TellusCacheHandle {
    }
 
    private static double resolveFootprintHeightMeters(Map<String, Object> tags) {
-      Double height = parseDouble(tags.get("height"));
-      if (height != null && height > 0.0) {
-         return height;
-      } else {
-         Double floors = parseDouble(tags.get("num_floors"));
-         if (floors != null && floors > 0.0) {
-            return floors * 3.2;
-         } else {
-            return 6.0;
-         }
-      }
+      return resolveHeightMeters(tags, 6.0);
    }
 
    private static double resolvePartHeightMeters(Map<String, Object> tags) {
-      Double height = parseDouble(tags.get("height"));
-      if (height != null && height > 0.0) {
+      return resolveHeightMeters(tags, 4.0);
+   }
+
+   private static double resolveHeightMeters(Map<String, Object> tags, double defaultHeightMeters) {
+      Double height = firstPositiveDouble(tags, "height");
+      if (height != null) {
          return height;
-      } else {
-         Double floors = parseDouble(tags.get("num_floors"));
-         if (floors != null && floors > 0.0) {
-            return floors * 3.2;
-         } else {
-            return 4.0;
-         }
       }
+      Double floors = firstPositiveDouble(tags, FLOOR_HEIGHT_KEYS);
+      return floors != null ? floors * METERS_PER_LEVEL : defaultHeightMeters;
    }
 
    private static double resolveMinHeightMeters(Map<String, Object> tags) {
-      Double minHeight = parseDouble(tags.get("min_height"));
-      if (minHeight != null && minHeight > 0.0) {
+      Double minHeight = firstPositiveDouble(tags, "min_height");
+      if (minHeight != null) {
          return minHeight;
-      } else {
-         Double minFloor = parseDouble(tags.get("min_floor"));
-         return minFloor != null && minFloor > 0.0 ? minFloor * 3.2 : 0.0;
       }
+      Double minFloor = firstPositiveDouble(tags, MIN_FLOOR_KEYS);
+      return minFloor != null ? minFloor * METERS_PER_LEVEL : 0.0;
    }
 
    private static int resolveFloorCount(Map<String, Object> tags, double heightMeters) {
-      Object[] candidates = new Object[]{
-         tags.get("num_floors"), tags.get("floors"), tags.get("building_levels"), tags.get("building:levels"), tags.get("level")
-      };
+      Double parsed = firstPositiveDouble(tags, FLOOR_HEIGHT_KEYS);
+      if (parsed != null) {
+         return Math.max(1, (int)Math.round(parsed));
+      }
+      return Math.max(1, (int)Math.round(heightMeters / METERS_PER_LEVEL));
+   }
 
-      for (Object candidate : candidates) {
-         Double parsed = parseDouble(candidate);
-         if (parsed != null && parsed > 0.0) {
-            return Math.max(1, (int)Math.round(parsed));
+   private static Double firstPositiveDouble(Map<String, Object> tags, String... keys) {
+      if (tags == null || tags.isEmpty()) {
+         return null;
+      }
+      for (String key : keys) {
+         Double parsed = parseDouble(tags.get(key));
+         if (parsed != null && Double.isFinite(parsed) && parsed > 0.0) {
+            return parsed;
          }
       }
-
-      return Math.max(1, (int)Math.round(heightMeters / 3.2));
+      return null;
    }
 
    private static int resolveOptionalInt(Map<String, Object> tags, String... keys) {

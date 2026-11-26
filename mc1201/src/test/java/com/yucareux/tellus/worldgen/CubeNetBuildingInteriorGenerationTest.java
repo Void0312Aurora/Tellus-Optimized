@@ -258,6 +258,103 @@ class CubeNetBuildingInteriorGenerationTest {
         REPORTS.put("cross-face-edge", Map.of("fallback", plan.fallback().name(), "wallCells", walls));
     }
 
+    @Test void overlappingGroundAndElevatedPartsPreserveExactVoxelsInBothOrdersOnCanonicalAndApron() {
+        Fixture probe = new Fixture(CubeNetLayout.Face.POS_Z, null);
+        var layout = probe.layout();
+        CubeNetLayout.Seam selected = null;
+        for (var source : CubeNetLayout.Face.values()) for (var side : CubeNetLayout.Side.values()) {
+            var seam = layout.seam(source, side);
+            if (layout.arePlanarNeighbors(source, side)) continue;
+            var east = layout.localVector(seam.target(), 1, 0);
+            var moved = layout.transportVector(seam.target(), seam.targetSide(), east[0], east[1]);
+            var vector = layout.planarVector(source, moved[0], moved[1]);
+            if ((int)vector[0] != 1 || (int)vector[1] != 0) selected = seam;
+        }
+        assertNotNull(selected);
+
+        // Canonical face check + rotated apron check in a single seam fixture (which holds both canonical and apron chunks).
+        Fixture forward = new Fixture(selected.target(), selected.targetSide());
+        Fixture reversed = new Fixture(selected.target(), selected.targetSide());
+        Fixture soloElevated = new Fixture(selected.target(), selected.targetSide());
+        for (Fixture f : List.of(forward, reversed, soloElevated)) {
+            for (int v = f.v0; v < f.v0 + WIDTH; v++) for (int u = f.u0; u < f.u0 + WIDTH; u++) {
+                var owner = f.world(u, 0, v);
+                for (var p : f.generator.apronResolver().resolveCanonicalBlock(owner.getX() + 0.5, owner.getZ() + 0.5))
+                    f.addChunk(new ChunkPos(p.sourceBlockX() >> 4, p.sourceBlockZ() >> 4));
+            }
+        }
+
+        // Ground-contact lower part overlaps with elevated upper part crossing its boundary.
+        var lowerPart = forward.part(701, "overlap-group", 12.0, 0.0, 14.25, 18.25, 36.25, 42.25);
+        var elevatedPart = forward.part(702, "overlap-group", 16.0, 6.4, 26.25, 22.25, 44.25, 38.25);
+        var roads = List.of(forward.road(7, 2.25, 8.25, 61.25, 8.25));
+
+        forward.draw(List.of(lowerPart, elevatedPart), roads, false);
+        reversed.draw(List.of(elevatedPart, lowerPart), roads, true);
+        soloElevated.draw(List.of(elevatedPart), roads, false);
+
+        // 1. Canonical and rotated apron chunks must be voxel-identical regardless of input feature/chunk order.
+        for (var pos : forward.chunks.keySet()) {
+            for (int y = 0; y < forward.height; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                var p = new BlockPos(pos.getMinBlockX() + x, y, pos.getMinBlockZ() + z);
+                assertEquals(forward.at(p), reversed.at(p), "overlap order mismatch at " + p);
+            }
+        }
+
+        // 2. Elevated part voxels must be completely intact (neither cleared by foundation nor overwritten by lower roof/trim).
+        var elevatedProfile = TellusBuildingProfiles.resolveProfile(elevatedPart, 1, null, true);
+        var elevatedHeight = BuildingHeightPlan.forBuilding(forward.ground, elevatedPart, elevatedProfile, 1);
+        for (int v = forward.v0 + 23; v <= forward.v0 + 37; v++) {
+            for (int u = forward.u0 + 27; u <= forward.u0 + 37; u++) {
+                assertFalse(forward.atFace(u, elevatedHeight.floorY(), v).isAir(),
+                    "elevated floor missing at " + u + "," + elevatedHeight.floorY() + "," + v);
+                for (int y = elevatedHeight.floorY(); y <= elevatedHeight.topY() + 3; y++) {
+                    assertEquals(soloElevated.atFace(u, y, v), forward.atFace(u, y, v),
+                        "lower building overwrote elevated part at " + u + "," + y + "," + v);
+                }
+            }
+        }
+
+        // 3. Lower part sits cleanly below elevatedFloorY in overlap region.
+        assertFalse(forward.atFace(forward.u0 + 30, forward.ground + 1, forward.v0 + 30).isAir());
+
+        // 4. Rotated apron chunks match rotated canonical voxels across the entire seam band.
+        int apronColumns = 0;
+        for (int v = forward.v0; v < forward.v0 + WIDTH; v++) for (int u = forward.u0; u < forward.u0 + WIDTH; u++) {
+            var owner = forward.world(u, 0, v);
+            for (var p : forward.generator.apronResolver().resolveCanonicalBlock(owner.getX() + 0.5, owner.getZ() + 0.5)) {
+                var seam = layout.seam(p.sourceFace(), p.sourceSide());
+                var east = layout.localVector(forward.face, 1, 0);
+                var moved = layout.transportVector(forward.face, seam.targetSide(), east[0], east[1]);
+                var vector = layout.planarVector(p.sourceFace(), moved[0], moved[1]);
+                Rotation rotation = rotation((int)vector[0], (int)vector[1]);
+                for (int y = 0; y < forward.height; y++) {
+                    var state = forward.atFace(u, y, v);
+                    var target = new BlockPos(p.sourceBlockX(), y, p.sourceBlockZ());
+                    assertEquals(state.rotate(rotation), forward.at(target),
+                        "apron overlap state differs at " + target);
+                }
+                apronColumns++;
+            }
+        }
+        assertTrue(apronColumns > 256);
+    }
+
+    @Test void nullIdOverlappingBuildingsWithDifferentFloorHeightsAreOrderInvariant() {
+        Fixture a = new Fixture(CubeNetLayout.Face.POS_X, null);
+        Fixture b = new Fixture(CubeNetLayout.Face.POS_X, null);
+        var lower = a.part(0L, null, 12.0, 0.0, 16.25, 18.25, 36.25, 38.25);
+        var upper = a.part(0L, null, 12.0, 3.2, 22.25, 22.25, 42.25, 42.25);
+        a.draw(List.of(lower, upper), List.of(), false);
+        b.draw(List.of(upper, lower), List.of(), true);
+        for (var pos : a.chunks.keySet()) {
+            for (int y = 0; y < a.height; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                var p = new BlockPos(pos.getMinBlockX() + x, y, pos.getMinBlockZ() + z);
+                assertEquals(a.at(p), b.at(p), "null-id overlap order mismatch " + p);
+            }
+        }
+    }
+
     private static Rotation rotation(int x, int z) {
         if (x == 1 && z == 0) return Rotation.NONE;
         if (x == 0 && z == 1) return Rotation.CLOCKWISE_90;
@@ -526,6 +623,18 @@ class CubeNetBuildingInteriorGenerationTest {
         BlockState atFace(int u, int y, int v) { return at(world(u, y, v)); }
         BlockState at(BlockPos p) { var c = chunks.get(new ChunkPos(p)); return c == null ? Blocks.BARRIER.defaultBlockState() : c.getBlockState(p); }
         OsmBuildingFeature house(long id, double x, double z, double maxX, double maxZ) { return building(id, new double[]{x,z,maxX,z,maxX,maxZ,x,maxZ,x,z}); }
+        OsmBuildingFeature part(long id, String buildingId, double heightMeters, double minHeightMeters,
+            double x, double z, double maxX, double maxZ) {
+            double[] ring = new double[]{x,z,maxX,z,maxX,maxZ,x,maxZ,x,z};
+            double[][] lons = new double[1][ring.length / 2], lats = new double[1][ring.length / 2];
+            for (int i = 0; i < lons[0].length; i++) {
+                var p = generator.model().exactSurfacePoint(face.index(), u0 + ring[2*i], v0 + ring[2*i+1]);
+                lons[0][i] = p.longitude(); lats[0][i] = p.latitude();
+            }
+            return new OsmBuildingFeature(OsmBuildingKind.PART, id, buildingId, false,
+                new OsmBuildingMetadata("house", null, null, null, 3, null, null, null, null, null),
+                heightMeters, minHeightMeters, lons, lats);
+        }
         OsmBuildingFeature building(long id, double[]... rings) {
             double[][] lons = new double[rings.length][], lats = new double[rings.length][];
             for (int r = 0; r < rings.length; r++) {

@@ -2303,23 +2303,33 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
          }
          this.roadProfiles.requireCurrent(roadGeneration);
       }
-      Map<OsmBuildingFeature, PreparedCubeNetBuilding> preparedBuildings = new java.util.LinkedHashMap<>();
+      List<PreparedCubeNetBuildingEntry> preparedBuildings = new ArrayList<>();
       if (this.cubeNetBuildings) {
          // Resolve the full neighborhood and plan before any road/building writes.
          for (OsmBuildingFeature building : data.buildings().features()) {
             if (this.clippedCubeNetBuildingCells(building, face, minX - 1, minZ - 1, maxX + 1, maxZ + 1).isEmpty()) continue;
-            var centroid = com.yucareux.tellus.worldgen.global.CubeNetFeatureProjector.project(
-               this.model, this.adapter.layout(), building.centroidLat(), building.centroidLon()).orElse(null);
-            if (centroid == null) continue;
-            int groundY = this.surfaceYAtPlanar((int)Math.floor(centroid.planarX()),
-               (int)Math.floor(centroid.planarZ()), featureSurfaceCache, featureColumnCache);
             BuildingProfile profile = TellusBuildingProfiles.resolveProfile(building, this.worldScale(), null,
                this.nativeBuildingGrid());
-            CubeNetBuildingNeighborhood neighborhood = this.nativeBuildingGrid()
-               && CubeNetBuildingPlan.needsNeighborhood(this.model, this.adapter.layout(), building, face, profile)
-                  ? this.cubeNetBuildingNeighborhood(building) : new CubeNetBuildingNeighborhood(List.of(), List.of());
-            preparedBuildings.put(building, this.prepareCubeNetBuildingPlan(building, face, groundY,
-               neighborhood.roads(), neighborhood.buildings()));
+            boolean needsPlanNeighborhood = this.nativeBuildingGrid()
+               && CubeNetBuildingPlan.needsNeighborhood(this.model, this.adapter.layout(), building, face, profile);
+            boolean needsFoundationGroup = building.kind() == com.yucareux.tellus.world.data.osm.OsmBuildingKind.PART
+               && building.buildingId() != null && !building.buildingId().isBlank();
+            CubeNetBuildingNeighborhood neighborhood = needsPlanNeighborhood
+               ? this.cubeNetBuildingNeighborhood(building)
+               : needsFoundationGroup
+                  ? this.cubeNetBuildingGroupNeighborhood(building)
+                  : new CubeNetBuildingNeighborhood(List.of(), List.of());
+            List<OsmBuildingFeature> foundationCandidates = needsFoundationGroup
+               ? CubeNetBuildingPlan.mergeUniqueBuildings(data.buildings().features(), neighborhood.buildings())
+               : List.of();
+            java.util.OptionalInt groundY = CubeNetBuildingPlan.sampleFoundationHeight(
+               this.model, this.adapter.layout(), building, foundationCandidates,
+               (planarX, planarZ) -> this.surfaceYAtPlanar(planarX, planarZ, featureSurfaceCache, featureColumnCache));
+            if (groundY.isEmpty()) continue;
+            preparedBuildings.add(new PreparedCubeNetBuildingEntry(
+               building,
+               this.prepareCubeNetBuildingPlan(building, face, groundY.getAsInt(),
+                  neighborhood.roads(), neighborhood.buildings())));
          }
       }
       return () -> {
@@ -2339,11 +2349,7 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
             roadOverlay.run();
          }
          if (this.cubeNetBuildings) {
-            for (var entry : preparedBuildings.entrySet()) {
-               OsmBuildingFeature building = entry.getKey();
-               if (apron == null) this.placeCubeNetBuilding(level, chunk, building, face, minX, minZ, maxX, maxZ, entry.getValue());
-               else this.placeCubeNetApronBuilding(level, chunk, apron, building, face, minX, minZ, maxX, maxZ, entry.getValue());
-            }
+            this.placeCubeNetBuildings(level, chunk, apron, face, minX, minZ, maxX, maxZ, preparedBuildings);
          }
          if (apron == null && this.worldScale() <= StreetLightPlanner.MAX_SCALE && !data.roads().features().isEmpty()) {
             this.placeCubeNetStreetLights(level, chunk, queryAddress, data.roads().features());
@@ -2859,7 +2865,25 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
    private record PreparedCubeNetBuilding(BuildingHeightPlan heightPlan, BuildingBlueprint blueprint,
       TellusBuildingInteriors interior, TellusBuildingMaterials.BuildingMaterialPalette palette) { }
 
-   private CubeNetBuildingNeighborhood cubeNetBuildingNeighborhood(OsmBuildingFeature building) {
+   private record PreparedCubeNetBuildingEntry(OsmBuildingFeature building, PreparedCubeNetBuilding prepared) { }
+   private record PlacedCubeNetBuilding(
+      OsmBuildingFeature building,
+      PreparedCubeNetBuilding prepared,
+      boolean groundContact,
+      List<CubeNetFeatureRasterizer.FaceCell> cells,
+      java.util.Set<Long> occupied,
+      boolean[] gridOccupied
+   ) {
+      int floorY() { return this.prepared.heightPlan().floorY(); }
+      int topY() { return this.prepared.heightPlan().topY(); }
+   }
+
+   @FunctionalInterface
+   private interface OverlyingFloorLookup {
+      int floorYAt(int cellFace, int x, int z);
+   }
+
+   private GeodeticBounds cubeNetBuildingNeighborhoodBounds(OsmBuildingFeature building) {
       var center = new SphereWorldModel.GeoPoint(building.centroidLat(), building.centroidLon(), 0.0);
       double radius = 0.0;
       for (int ring = 0; ring < building.partCount(); ring++) {
@@ -2870,13 +2894,29 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
       }
       // A building-centered cap is identical for every requesting chunk. The padding
       // includes the doorway approach and nearby roads; it is never a chunk-local list.
-      var bounds = GeodeticBounds.around(center, radius + 24.0 * this.worldScale());
+      return GeodeticBounds.around(center, radius + 24.0 * this.worldScale());
+   }
+
+   private CubeNetBuildingNeighborhood cubeNetBuildingNeighborhood(OsmBuildingFeature building) {
+      var bounds = this.cubeNetBuildingNeighborhoodBounds(building);
       var roads = TellusWorldgenSources.osmRoads().roadsForGeoAreaWithStatus(bounds, OsmQueryMode.BLOCKING);
       var buildings = TellusWorldgenSources.osmBuildings().buildingsForGeoAreaWithStatus(bounds, OsmQueryMode.BLOCKING);
       if (roads.hadCacheMiss() || buildings.hadCacheMiss()) {
          throw new IllegalStateException("Cube-Net building neighborhood is incomplete for feature=" + building.featureId());
       }
       return new CubeNetBuildingNeighborhood(List.copyOf(roads.features()), List.copyOf(buildings.features()));
+   }
+
+   private CubeNetBuildingNeighborhood cubeNetBuildingGroupNeighborhood(OsmBuildingFeature building) {
+      if (!TellusWorldgenSources.osmBuildings().available()) {
+         return new CubeNetBuildingNeighborhood(List.of(), List.of());
+      }
+      var bounds = this.cubeNetBuildingNeighborhoodBounds(building);
+      var buildings = TellusWorldgenSources.osmBuildings().buildingsForGeoAreaWithStatus(bounds, OsmQueryMode.BLOCKING);
+      if (buildings.hadCacheMiss()) {
+         throw new IllegalStateException("Cube-Net building neighborhood is incomplete for feature=" + building.featureId());
+      }
+      return new CubeNetBuildingNeighborhood(List.of(), List.copyOf(buildings.features()));
    }
 
    private PreparedCubeNetBuilding prepareCubeNetBuildingPlan(OsmBuildingFeature building,
@@ -2931,13 +2971,130 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
       var face = address == null ? apron.targetFace() : CubeNetLayout.Face.of(address.face());
       int minX = address == null ? apron.targetChunkX() * 16 : Math.toIntExact(address.blockX());
       int minZ = address == null ? apron.targetChunkZ() * 16 : Math.toIntExact(address.blockZ());
+      List<PreparedCubeNetBuildingEntry> entries = new ArrayList<>(buildings.size());
       for (var building : buildings) {
          var prepared = this.prepareCubeNetBuildingPlan(building, face, groundY, roads, buildings);
-         if (apron == null) this.placeCubeNetBuilding(level, chunk, building, face,
-            minX, minZ, minX + 15, minZ + 15, prepared);
-         else this.placeCubeNetApronBuilding(level, chunk, apron, building, face,
-            minX, minZ, minX + 15, minZ + 15, prepared);
+         entries.add(new PreparedCubeNetBuildingEntry(building, prepared));
       }
+      this.placeCubeNetBuildings(level, chunk, apron, face, minX, minZ, minX + 15, minZ + 15, entries);
+   }
+
+   private void placeCubeNetBuildings(
+      WorldGenLevel level,
+      ChunkAccess chunk,
+      CubeNetApronResolver.ChunkProjection apron,
+      CubeNetLayout.Face face,
+      int minX,
+      int minZ,
+      int maxX,
+      int maxZ,
+      List<PreparedCubeNetBuildingEntry> entries
+   ) {
+      if (entries.isEmpty()) return;
+      List<PlacedCubeNetBuilding> placed = new ArrayList<>(entries.size());
+      for (PreparedCubeNetBuildingEntry entry : entries) {
+         List<CubeNetFeatureRasterizer.FaceCell> cells = this.clippedCubeNetBuildingCells(
+            entry.building(), face, minX - 1, minZ - 1, maxX + 1, maxZ + 1);
+         if (cells.isEmpty()) continue;
+         boolean groundContact = entry.building().kind() != com.yucareux.tellus.world.data.osm.OsmBuildingKind.PART
+            || TellusBuildingProfiles.minHeightBlocks(entry.building(), this.worldScale()) <= 0;
+         java.util.Set<Long> occupied = new java.util.HashSet<>();
+         boolean[] gridOccupied = new boolean[18 * 18];
+         for (CubeNetFeatureRasterizer.FaceCell cell : cells) {
+            occupied.add(packFaceCell(cell.x(), cell.z()));
+            int gx = cell.x() - (minX - 1);
+            int gz = cell.z() - (minZ - 1);
+            if (gx >= 0 && gx < 18 && gz >= 0 && gz < 18) {
+               gridOccupied[gz * 18 + gx] = true;
+            }
+         }
+         placed.add(new PlacedCubeNetBuilding(
+            entry.building(), entry.prepared(), groundContact, cells, occupied, gridOccupied));
+      }
+      if (placed.isEmpty()) return;
+      placed.sort((a, b) -> {
+         int cmp = Boolean.compare(!a.groundContact(), !b.groundContact());
+         if (cmp != 0) return cmp;
+         cmp = Integer.compare(a.floorY(), b.floorY());
+         if (cmp != 0) return cmp;
+         cmp = Integer.compare(a.topY(), b.topY());
+         if (cmp != 0) return cmp;
+         cmp = Integer.compare(a.building().kind().ordinal(), b.building().kind().ordinal());
+         if (cmp != 0) return cmp;
+         return CubeNetBuildingPlan.compareBuildingIdentity(a.building(), b.building());
+      });
+      // Pass 1 (canonical chunks only): compute per-cell minimum ground-contact floorY
+      // and prepare foundation once per cell so later buildings never erase earlier bodies.
+      if (apron == null) {
+         int[] minFoundationFloorY = new int[256];
+         Arrays.fill(minFoundationFloorY, Integer.MAX_VALUE);
+         for (PlacedCubeNetBuilding item : placed) {
+            if (!item.groundContact()) continue;
+            int floorY = item.floorY();
+            for (CubeNetFeatureRasterizer.FaceCell cell : item.cells()) {
+               if (cell.x() < minX || cell.x() > maxX || cell.z() < minZ || cell.z() > maxZ) continue;
+               int idx = (cell.z() - minZ) * 16 + (cell.x() - minX);
+               if (floorY < minFoundationFloorY[idx]) minFoundationFloorY[idx] = floorY;
+            }
+         }
+         for (int z = minZ; z <= maxZ; z++) {
+            for (int x = minX; x <= maxX; x++) {
+               int floorY = minFoundationFloorY[(z - minZ) * 16 + (x - minX)];
+               if (floorY != Integer.MAX_VALUE) {
+                  this.prepareCubeNetBuildingFoundationCell(level, chunk,
+                     new CubeNetFeatureRasterizer.FaceCell(face.index(), x, z), floorY);
+               }
+            }
+         }
+      }
+      // Pass 2 (canonical & apron): place bodies in deterministic order while capping lower columns
+      // and exterior/roof details below any higher-floorY overlapping building part.
+      for (int index = 0; index < placed.size(); index++) {
+         PlacedCubeNetBuilding current = placed.get(index);
+         int currentIndex = index;
+         OverlyingFloorLookup overlyingLookup = (cellFace, cx, cz) -> lowestOverlyingFloorY(
+            placed, currentIndex, face.index(), minX, minZ, cellFace, cx, cz);
+         if (apron == null) {
+            this.placeCubeNetBuilding(level, chunk, current.building(), face, minX, minZ, maxX, maxZ,
+               current.prepared(), current.cells(), current.occupied(), overlyingLookup);
+         } else {
+            this.placeCubeNetApronBuilding(level, chunk, apron, current.building(), face, minX, minZ, maxX, maxZ,
+               current.prepared(), current.cells(), current.occupied(), overlyingLookup);
+         }
+      }
+   }
+
+   private static int lowestOverlyingFloorY(
+      List<PlacedCubeNetBuilding> placed,
+      int currentIndex,
+      int chunkFace,
+      int minX,
+      int minZ,
+      int cellFace,
+      int cx,
+      int cz
+   ) {
+      if (cellFace != chunkFace) return Integer.MAX_VALUE;
+      int gx = cx - (minX - 1);
+      int gz = cz - (minZ - 1);
+      if (gx < 0 || gx >= 18 || gz < 0 || gz >= 18) return Integer.MAX_VALUE;
+      int currentFloorY = placed.get(currentIndex).floorY();
+      int gridIdx = gz * 18 + gx;
+      int lowest = Integer.MAX_VALUE;
+      for (int i = 0; i < placed.size(); i++) {
+         if (i == currentIndex) continue;
+         PlacedCubeNetBuilding other = placed.get(i);
+         if (other.floorY() > currentFloorY && other.gridOccupied()[gridIdx]) {
+            lowest = Math.min(lowest, other.floorY());
+         }
+      }
+      return lowest;
+   }
+
+   private static boolean canPlaceExteriorDetailY(
+      int y, boolean columnCapped, int cappedColumnTopY, int targetOverlyingFloorY
+   ) {
+      return y < targetOverlyingFloorY && (!columnCapped || y <= cappedColumnTopY);
    }
 
    /** A fixture can set the same seed normally supplied by createState, without booting a server. */
@@ -2986,19 +3143,45 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
       this.placeApronFeatureBlock(level, chunk, apron, cell, canonical, y, local);
    }
 
+   private void placeCubeNetApronBuildingDecorationBlock(WorldGenLevel level, ChunkAccess chunk,
+      CubeNetApronResolver.ChunkProjection apron, CubeNetFeatureRasterizer.FaceCell cell,
+      BlockState state, int y, int[] local) {
+      if (y < this.minY || y >= this.maxY()) return;
+      BlockPos pos = new BlockPos(chunk.getPos().getMinBlockX() + local[0], y,
+         chunk.getPos().getMinBlockZ() + local[1]);
+      if (level.isEmptyBlock(pos)) {
+         this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, state, y, local);
+      }
+   }
+
+   private void placeGuardedCubeNetBuildingDecorationBlock(WorldGenLevel level, ChunkAccess chunk,
+      CubeNetFeatureRasterizer.FaceCell cell, BlockState state, int y,
+      boolean columnCapped, int cappedColumnTopY, int targetOverlyingFloorY) {
+      if (canPlaceExteriorDetailY(y, columnCapped, cappedColumnTopY, targetOverlyingFloorY)) {
+         this.placeCubeNetBuildingDecorationBlock(level, chunk, cell, state, y);
+      }
+   }
+
+   private void placeGuardedCubeNetApronBuildingBlock(WorldGenLevel level, ChunkAccess chunk,
+      CubeNetApronResolver.ChunkProjection apron, CubeNetFeatureRasterizer.FaceCell cell,
+      BlockState state, int y, int[] local,
+      boolean columnCapped, int cappedColumnTopY, int targetOverlyingFloorY) {
+      if (canPlaceExteriorDetailY(y, columnCapped, cappedColumnTopY, targetOverlyingFloorY)) {
+         this.placeCubeNetApronBuildingDecorationBlock(level, chunk, apron, cell, state, y, local);
+      }
+   }
+
    private void placeCubeNetApronBuilding(
       WorldGenLevel level, ChunkAccess chunk, CubeNetApronResolver.ChunkProjection apron,
       OsmBuildingFeature building, CubeNetLayout.Face face, int minX, int minZ, int maxX, int maxZ,
-      PreparedCubeNetBuilding prepared
+      PreparedCubeNetBuilding prepared, List<CubeNetFeatureRasterizer.FaceCell> cells,
+      java.util.Set<Long> occupied, OverlyingFloorLookup overlyingLookup
    ) {
-      List<CubeNetFeatureRasterizer.FaceCell> cells = this.clippedCubeNetBuildingCells(building, face, minX - 1, minZ - 1, maxX + 1, maxZ + 1);
       if (cells.isEmpty()) return;
       BuildingHeightPlan heightPlan = prepared.heightPlan();
       BuildingBlueprint blueprint = prepared.blueprint();
       TellusBuildingInteriors interior = prepared.interior();
       TellusBuildingMaterials.BuildingMaterialPalette palette = prepared.palette();
-      java.util.Set<Long> occupied = new java.util.HashSet<>();
-      for (var cell : cells) occupied.add(packFaceCell(cell.x(), cell.z()));
       for (var cell : cells) {
          if (cell.x() < minX || cell.x() > maxX || cell.z() < minZ || cell.z() > maxZ) continue;
          boolean boundary = !this.cubeNetBuildingOccupies(cell, -1, 0, occupied, building)
@@ -3010,7 +3193,11 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
          int[] earth = this.buildingCoordinates(cell);
          int sampledBoundaryDistance = interior.plan().boundaryDistanceAt(earth[0], earth[1]);
          int boundaryDistance = sampledBoundaryDistance < 0 ? (boundary ? 0 : 2) : sampledBoundaryDistance;
-         int columnTopY = blueprint.columnTopY(earth[0], earth[1], boundaryDistance, boundary);
+         int rawColumnTopY = blueprint.columnTopY(earth[0], earth[1], boundaryDistance, boundary);
+         int overlyingFloorY = overlyingLookup.floorYAt(cell.face(), cell.x(), cell.z());
+         int columnTopY = com.yucareux.tellus.worldgen.building.BuildingPlacementSupport.capLowerColumnTopY(
+            heightPlan.floorY(), rawColumnTopY, overlyingFloorY);
+         boolean columnCapped = columnTopY < rawColumnTopY;
          for (int y = heightPlan.floorY(); y <= Math.min(heightPlan.topY(), columnTopY); y++) {
             int floorIndex = blueprint.floorIndexAtY(y);
             BlockState state = BuildingHeightPlan.selectFloorOrAbove(
@@ -3024,10 +3211,14 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
                         : Blocks.AIR.defaultBlockState());
             this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, state, y, local);
          }
-         this.placeCubeNetApronBuildingExteriorDetails(level, chunk, apron, cell, building, occupied, blueprint, palette,
-            boundaryDistance, earth[0], earth[1]);
-         this.placeCubeNetRoofDetail(level, chunk, apron, cell, local, blueprint, palette,
-            boundaryDistance, earth[0], earth[1], columnTopY + 1);
+         if (columnTopY >= heightPlan.floorY()) {
+            this.placeCubeNetApronBuildingExteriorDetails(level, chunk, apron, cell, building, occupied, blueprint, palette,
+               boundaryDistance, earth[0], earth[1], columnCapped, columnTopY, overlyingLookup);
+         }
+         if (!columnCapped && columnTopY >= heightPlan.floorY()) {
+            this.placeCubeNetRoofDetail(level, chunk, apron, cell, local, blueprint, palette,
+               boundaryDistance, earth[0], earth[1], rawColumnTopY + 1, overlyingFloorY);
+         }
       }
    }
 
@@ -3036,20 +3227,27 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
       OsmBuildingFeature building,
       java.util.Set<Long> occupied, BuildingBlueprint blueprint,
       TellusBuildingMaterials.BuildingMaterialPalette palette, int boundaryDistance,
-      int earthX, int earthZ) {
+      int earthX, int earthZ, boolean columnCapped, int cappedColumnTopY, OverlyingFloorLookup overlyingLookup) {
       Direction facing = this.nativeBuildingGrid() && blueprint.isEntranceCell(earthX, earthZ)
          ? blueprint.entranceFacing() : this.cubeNetFacadeFacing(cell, occupied, building);
       if (facing == null) return;
       CubeNetFeatureRasterizer.FaceCell outside = this.offsetFaceCell(
          cell, facing.getStepX(), facing.getStepZ());
       if (outside == null) return;
+      int cellOverlyingFloorY = overlyingLookup.floorYAt(cell.face(), cell.x(), cell.z());
       if (blueprint.isEntranceCell(earthX, earthZ) && this.worldScale() <= 1.0) {
+         int doorLowerY = blueprint.floorY() + 1;
          int[] doorLocal = this.sourceLocalForTarget(apron, cell);
-         if (doorLocal != null) this.placeCubeNetApronEntranceDoor(level, chunk, apron, cell,
-            blueprint.entranceFacing(), blueprint.floorY() + 1, doorLocal);
+         if (doorLocal != null
+            && canPlaceExteriorDetailY(doorLowerY, columnCapped, cappedColumnTopY, cellOverlyingFloorY)
+            && canPlaceExteriorDetailY(doorLowerY + 1, columnCapped, cappedColumnTopY, cellOverlyingFloorY)) {
+            this.placeCubeNetApronEntranceDoor(level, chunk, apron, cell,
+               blueprint.entranceFacing(), doorLowerY, doorLocal);
+         }
       }
       int[] local = this.sourceLocalForTarget(apron, outside);
       if (local == null) return;
+      int outsideOverlyingFloorY = overlyingLookup.floorYAt(outside.face(), outside.x(), outside.z());
       Direction blockFacing = this.transportFaceDirection(cell, facing);
       int highestFloor = blueprint.highestActiveFloor(boundaryDistance);
       for (int floorIndex = 0; floorIndex <= highestFloor; floorIndex++) {
@@ -3060,24 +3258,32 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
             blueprint, boundaryDistance, earthX, earthZ, floorIndex, floorBottom, floorTop);
          if (floorIndex == 0 && blueprint.nearEntranceApproach(earthX, earthZ)
             && blueprint.isEntranceCell(earthX, earthZ)) {
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.slab(), floorBottom + 3, local);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.slab(), floorBottom + 3, local,
+               columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
             continue;
          }
          this.placeCubeNetApronFacadeDepth(level, chunk, apron, outside, blueprint, palette,
-            earthX, earthZ, floorIndex, floorBottom, floorTop, local);
+            earthX, earthZ, floorIndex, floorBottom, floorTop, local,
+            columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
          if (TellusBuildingFacade.shouldPlaceAwning(blueprint, boundaryDistance, earthX, earthZ, floorIndex)) {
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.awning(), floorBottom + 3, local);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.awning(), floorBottom + 3, local,
+               columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
          }
          int detailY = Math.min(floorTop, floorBottom + 2);
          if (TellusBuildingFacade.shouldPlaceBalcony(blueprint, boundaryDistance, earthX, earthZ, floorIndex, floorBottom, floorTop)
             || residential == ArnisBuildingRules.ResidentialDecoration.BALCONY) {
-            this.placeCubeNetApronBalcony(level, chunk, apron, cell, palette, detailY, facing);
+            this.placeCubeNetApronBalcony(level, chunk, apron, cell, palette, detailY, facing,
+               columnCapped, cappedColumnTopY, overlyingLookup);
          } else if (TellusBuildingFacade.shouldPlaceFireEscape(blueprint, boundaryDistance, earthX, earthZ, floorIndex)) {
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.railing(), floorBottom + 1, local);
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.railing(), floorBottom + 2, local);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.railing(), floorBottom + 1, local,
+               columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.railing(), floorBottom + 2, local,
+               columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
          } else if (residential == ArnisBuildingRules.ResidentialDecoration.WINDOW_SILL) {
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.slab(), detailY, local);
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.planter(), detailY + 1, local);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.slab(), detailY, local,
+               columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.planter(), detailY + 1, local,
+               columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
          }
          if (ArnisBuildingRules.shouldPlaceResidentialShutter(
             blueprint, boundaryDistance, earthX, earthZ, floorIndex, floorBottom, floorTop)) {
@@ -3086,20 +3292,25 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
                .setValue(BlockStateProperties.OPEN, Boolean.FALSE);
             for (int y = floorBottom + 1; y <= floorTop; y++) {
                if (y > blueprint.floorY() + 1 && ArnisBuildingRules.floorRow(y, blueprint.floorY()) != 0) {
-                  this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, shutter, y, local);
+                  this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, shutter, y, local,
+                     columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
                }
             }
          }
       }
       int roofTop = blueprint.columnTopY(earthX, earthZ, boundaryDistance, true);
-      if (roofTop >= blueprint.roofBaseY(boundaryDistance)
-         && blueprint.isFacadeCell(boundaryDistance, highestFloor)) {
-         this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.trim(), roofTop, local);
-         this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.slab(), roofTop + 1, local);
-      }
-      if (roofTop >= blueprint.roofBaseY(boundaryDistance)) {
-         this.placeCubeNetApronRooftopEquipment(level, chunk, apron, cell, blueprint,
-            boundaryDistance, earthX, earthZ, roofTop, local);
+      if (!columnCapped && roofTop < cellOverlyingFloorY) {
+         if (roofTop >= blueprint.roofBaseY(boundaryDistance)
+            && blueprint.isFacadeCell(boundaryDistance, highestFloor)) {
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.trim(), roofTop, local,
+               false, Integer.MAX_VALUE, outsideOverlyingFloorY);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.slab(), roofTop + 1, local,
+               false, Integer.MAX_VALUE, outsideOverlyingFloorY);
+         }
+         if (roofTop >= blueprint.roofBaseY(boundaryDistance)) {
+            this.placeCubeNetApronRooftopEquipment(level, chunk, apron, cell, blueprint,
+               boundaryDistance, earthX, earthZ, roofTop, local, cellOverlyingFloorY);
+         }
       }
    }
 
@@ -3118,32 +3329,32 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
    private void placeCubeNetApronRooftopEquipment(WorldGenLevel level, ChunkAccess chunk,
       CubeNetApronResolver.ChunkProjection apron, CubeNetFeatureRasterizer.FaceCell cell,
       BuildingBlueprint blueprint,
-      int boundaryDistance, int earthX, int earthZ, int roofTop, int[] local) {
+      int boundaryDistance, int earthX, int earthZ, int roofTop, int[] local, int cellOverlyingFloorY) {
       if (blueprint.isFacadeCell(boundaryDistance, blueprint.highestActiveFloor(boundaryDistance))) return;
       switch (ArnisBuildingRules.rooftopEquipmentAt(blueprint, boundaryDistance, earthX, earthZ)) {
          case HVAC -> {
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.IRON_BLOCK.defaultBlockState(), roofTop + 1, local);
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), roofTop + 2, local);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.IRON_BLOCK.defaultBlockState(), roofTop + 1, local, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), roofTop + 2, local, false, Integer.MAX_VALUE, cellOverlyingFloorY);
          }
-         case SOLAR_PANEL -> this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell,
-            Blocks.DAYLIGHT_DETECTOR.defaultBlockState(), roofTop + 1, local);
+         case SOLAR_PANEL -> this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, cell,
+            Blocks.DAYLIGHT_DETECTOR.defaultBlockState(), roofTop + 1, local, false, Integer.MAX_VALUE, cellOverlyingFloorY);
          case ANTENNA -> {
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.IRON_BARS.defaultBlockState(), roofTop + 1, local);
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.IRON_BARS.defaultBlockState(), roofTop + 2, local);
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, TellusBlockReferences.lightningRodState(), roofTop + 3, local);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.IRON_BARS.defaultBlockState(), roofTop + 1, local, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.IRON_BARS.defaultBlockState(), roofTop + 2, local, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, cell, TellusBlockReferences.lightningRodState(), roofTop + 3, local, false, Integer.MAX_VALUE, cellOverlyingFloorY);
          }
          case WATER_TANK -> {
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.BARREL.defaultBlockState(), roofTop + 1, local);
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.CAULDRON.defaultBlockState(), roofTop + 2, local);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.BARREL.defaultBlockState(), roofTop + 1, local, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.CAULDRON.defaultBlockState(), roofTop + 2, local, false, Integer.MAX_VALUE, cellOverlyingFloorY);
          }
          case VENT_STACK -> {
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.COBBLESTONE_WALL.defaultBlockState(), roofTop + 1, local);
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.COBBLESTONE_WALL.defaultBlockState(), roofTop + 2, local);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.COBBLESTONE_WALL.defaultBlockState(), roofTop + 1, local, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.COBBLESTONE_WALL.defaultBlockState(), roofTop + 2, local, false, Integer.MAX_VALUE, cellOverlyingFloorY);
          }
          case ROOF_ACCESS -> {
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.STONE_BRICKS.defaultBlockState(), roofTop + 1, local);
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.STONE_BRICKS.defaultBlockState(), roofTop + 2, local);
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.STONE_BRICK_SLAB.defaultBlockState(), roofTop + 3, local);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.STONE_BRICKS.defaultBlockState(), roofTop + 1, local, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.STONE_BRICKS.defaultBlockState(), roofTop + 2, local, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, cell, Blocks.STONE_BRICK_SLAB.defaultBlockState(), roofTop + 3, local, false, Integer.MAX_VALUE, cellOverlyingFloorY);
          }
          case NONE -> {
          }
@@ -3152,20 +3363,15 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
 
    private void placeCubeNetBuilding(
       WorldGenLevel level, ChunkAccess chunk, OsmBuildingFeature building, CubeNetLayout.Face face,
-      int minX, int minZ, int maxX, int maxZ, PreparedCubeNetBuilding prepared
+      int minX, int minZ, int maxX, int maxZ, PreparedCubeNetBuilding prepared,
+      List<CubeNetFeatureRasterizer.FaceCell> cells, java.util.Set<Long> occupied,
+      OverlyingFloorLookup overlyingLookup
    ) {
-      List<CubeNetFeatureRasterizer.FaceCell> cells = this.clippedCubeNetBuildingCells(building, face, minX - 1, minZ - 1, maxX + 1, maxZ + 1);
       if (cells.isEmpty()) return;
       BuildingHeightPlan heightPlan = prepared.heightPlan();
       BuildingBlueprint blueprint = prepared.blueprint();
       TellusBuildingInteriors interior = prepared.interior();
       TellusBuildingMaterials.BuildingMaterialPalette palette = prepared.palette();
-      java.util.Set<Long> occupied = new java.util.HashSet<>();
-      for (CubeNetFeatureRasterizer.FaceCell cell : cells) occupied.add(packFaceCell(cell.x(), cell.z()));
-      if (building.kind() != com.yucareux.tellus.world.data.osm.OsmBuildingKind.PART
-         || TellusBuildingProfiles.minHeightBlocks(building, this.worldScale()) <= 0) {
-         this.prepareCubeNetBuildingFoundation(level, chunk, cells, heightPlan.floorY());
-      }
       for (CubeNetFeatureRasterizer.FaceCell cell : cells) {
          if (cell.x() < minX || cell.x() > maxX || cell.z() < minZ || cell.z() > maxZ) continue;
          boolean boundary = !this.cubeNetBuildingOccupies(cell, -1, 0, occupied, building)
@@ -3175,7 +3381,11 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
          int[] earth = this.buildingCoordinates(cell);
          int sampledBoundaryDistance = interior.plan().boundaryDistanceAt(earth[0], earth[1]);
          int boundaryDistance = sampledBoundaryDistance < 0 ? (boundary ? 0 : 2) : sampledBoundaryDistance;
-         int columnTopY = blueprint.columnTopY(earth[0], earth[1], boundaryDistance, boundary);
+         int rawColumnTopY = blueprint.columnTopY(earth[0], earth[1], boundaryDistance, boundary);
+         int overlyingFloorY = overlyingLookup.floorYAt(cell.face(), cell.x(), cell.z());
+         int columnTopY = com.yucareux.tellus.worldgen.building.BuildingPlacementSupport.capLowerColumnTopY(
+            heightPlan.floorY(), rawColumnTopY, overlyingFloorY);
+         boolean columnCapped = columnTopY < rawColumnTopY;
          for (int y = heightPlan.floorY(); y <= Math.min(heightPlan.topY(), columnTopY); y++) {
             int floorIndex = blueprint.floorIndexAtY(y);
             BlockState state = BuildingHeightPlan.selectFloorOrAbove(
@@ -3189,13 +3399,17 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
                         : Blocks.AIR.defaultBlockState());
             this.placeCubeNetBuildingBlock(level, chunk, cell, state, y);
          }
-         this.placeCubeNetBuildingExteriorDetails(level, chunk, building, cell, occupied, blueprint, palette,
-            boundaryDistance, earth[0], earth[1]);
-         this.placeCubeNetRoofDetail(level, chunk, cell, blueprint, palette,
-            boundaryDistance, earth[0], earth[1], columnTopY + 1);
+         if (columnTopY >= heightPlan.floorY()) {
+            this.placeCubeNetBuildingExteriorDetails(level, chunk, building, cell, occupied, blueprint, palette,
+               boundaryDistance, earth[0], earth[1], columnCapped, columnTopY, overlyingLookup);
+         }
+         if (!columnCapped && columnTopY >= heightPlan.floorY()) {
+            this.placeCubeNetRoofDetail(level, chunk, cell, blueprint, palette,
+               boundaryDistance, earth[0], earth[1], rawColumnTopY + 1, overlyingFloorY);
+         }
       }
       if (!this.nativeBuildingGrid()) this.placeCubeNetSeamBuildingExteriorDetails(level, chunk, building, face,
-         minX, minZ, maxX, maxZ, blueprint, palette, interior);
+         minX, minZ, maxX, maxZ, blueprint, palette, interior, overlyingLookup);
    }
 
    /**
@@ -3206,7 +3420,8 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
    private void placeCubeNetSeamBuildingExteriorDetails(WorldGenLevel level, ChunkAccess chunk,
       OsmBuildingFeature building, CubeNetLayout.Face targetFace,
       int minX, int minZ, int maxX, int maxZ, BuildingBlueprint blueprint,
-      TellusBuildingMaterials.BuildingMaterialPalette palette, TellusBuildingInteriors interior) {
+      TellusBuildingMaterials.BuildingMaterialPalette palette, TellusBuildingInteriors interior,
+      OverlyingFloorLookup overlyingLookup) {
       int faceSize = this.adapter.layout().faceSize();
       int fromX = Math.max(0, minX), toX = Math.min(faceSize - 1, maxX);
       int fromZ = Math.max(0, minZ), toZ = Math.min(faceSize - 1, maxZ);
@@ -3245,7 +3460,7 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
             int boundaryDistance = interior.plan().boundaryDistanceAt(earth[0], earth[1]);
             if (boundaryDistance < 0) boundaryDistance = 0;
             this.placeCubeNetBuildingExteriorDetails(level, chunk, building, source, occupied,
-               blueprint, palette, boundaryDistance, earth[0], earth[1]);
+               blueprint, palette, boundaryDistance, earth[0], earth[1], false, Integer.MAX_VALUE, overlyingLookup);
          }
       }
    }
@@ -3256,23 +3471,21 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
     * footprint is raised or cleared to that floor before the body is written.
     * Apron chunks mirror this owner result and never perform a second edit.
     */
-   private void prepareCubeNetBuildingFoundation(WorldGenLevel level, ChunkAccess chunk,
-      List<CubeNetFeatureRasterizer.FaceCell> cells, int groundY) {
-      for (CubeNetFeatureRasterizer.FaceCell cell : cells) {
-         CubeNetLayout.PlanarPoint point = this.adapter.layout().toPlanar(new CubeNetLayout.FacePoint(
-            CubeNetLayout.Face.of(cell.face()), cell.x() + 0.5, cell.z() + 0.5));
-         int worldX = (int)Math.floor(point.x());
-         int worldZ = (int)Math.floor(point.z());
-         if (Math.floorDiv(worldX, 16) != chunk.getPos().x || Math.floorDiv(worldZ, 16) != chunk.getPos().z) continue;
-         int currentSurface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, worldX, worldZ) - 1;
-         if (currentSurface < groundY - 1) {
-            for (int y = currentSurface + 1; y < groundY; y++) {
-               this.placeCubeNetBuildingBlock(level, chunk, cell, Blocks.STONE.defaultBlockState(), y);
-            }
-         } else if (currentSurface > groundY - 1) {
-            for (int y = groundY; y <= currentSurface; y++) {
-               this.placeCubeNetBuildingBlock(level, chunk, cell, Blocks.AIR.defaultBlockState(), y);
-            }
+   private void prepareCubeNetBuildingFoundationCell(WorldGenLevel level, ChunkAccess chunk,
+      CubeNetFeatureRasterizer.FaceCell cell, int groundY) {
+      CubeNetLayout.PlanarPoint point = this.adapter.layout().toPlanar(new CubeNetLayout.FacePoint(
+         CubeNetLayout.Face.of(cell.face()), cell.x() + 0.5, cell.z() + 0.5));
+      int worldX = (int)Math.floor(point.x());
+      int worldZ = (int)Math.floor(point.z());
+      if (Math.floorDiv(worldX, 16) != chunk.getPos().x || Math.floorDiv(worldZ, 16) != chunk.getPos().z) return;
+      int currentSurface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, worldX, worldZ) - 1;
+      if (currentSurface < groundY - 1) {
+         for (int y = currentSurface + 1; y < groundY; y++) {
+            this.placeCubeNetBuildingBlock(level, chunk, cell, Blocks.STONE.defaultBlockState(), y);
+         }
+      } else if (currentSurface > groundY - 1) {
+         for (int y = groundY; y <= currentSurface; y++) {
+            this.placeCubeNetBuildingBlock(level, chunk, cell, Blocks.AIR.defaultBlockState(), y);
          }
       }
    }
@@ -3280,13 +3493,16 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
    private void placeCubeNetBuildingExteriorDetails(WorldGenLevel level, ChunkAccess chunk,
       OsmBuildingFeature building, CubeNetFeatureRasterizer.FaceCell cell, java.util.Set<Long> occupied,
       BuildingBlueprint blueprint, TellusBuildingMaterials.BuildingMaterialPalette palette,
-      int boundaryDistance, int earthX, int earthZ) {
+      int boundaryDistance, int earthX, int earthZ,
+      boolean columnCapped, int cappedColumnTopY, OverlyingFloorLookup overlyingLookup) {
       Direction facing = this.nativeBuildingGrid() && blueprint.isEntranceCell(earthX, earthZ)
          ? blueprint.entranceFacing() : this.cubeNetFacadeFacing(cell, occupied, building);
       if (facing == null) return;
       CubeNetFeatureRasterizer.FaceCell outside = this.offsetFaceCell(
          cell, facing.getStepX(), facing.getStepZ());
       if (outside == null) return;
+      int cellOverlyingFloorY = overlyingLookup.floorYAt(cell.face(), cell.x(), cell.z());
+      int outsideOverlyingFloorY = overlyingLookup.floorYAt(outside.face(), outside.x(), outside.z());
       Direction blockFacing = this.transportFaceDirection(cell, facing);
       int highestFloor = blueprint.highestActiveFloor(boundaryDistance);
       for (int floorIndex = 0; floorIndex <= highestFloor; floorIndex++) {
@@ -3296,28 +3512,40 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
          ArnisBuildingRules.ResidentialDecoration residential = ArnisBuildingRules.residentialWindowDecoration(
             blueprint, boundaryDistance, earthX, earthZ, floorIndex, floorBottom, floorTop);
          if (floorIndex == 0 && blueprint.isEntranceCell(earthX, earthZ) && this.worldScale() <= 1.0) {
-            this.placeCubeNetEntranceDoor(level, chunk, cell, blueprint.entranceFacing(), blueprint.floorY() + 1);
+            int doorLowerY = blueprint.floorY() + 1;
+            if (canPlaceExteriorDetailY(doorLowerY, columnCapped, cappedColumnTopY, cellOverlyingFloorY)
+               && canPlaceExteriorDetailY(doorLowerY + 1, columnCapped, cappedColumnTopY, cellOverlyingFloorY)) {
+               this.placeCubeNetEntranceDoor(level, chunk, cell, blueprint.entranceFacing(), doorLowerY);
+            }
          }
          if (floorIndex == 0 && blueprint.nearEntranceApproach(earthX, earthZ)
             && blueprint.isEntranceCell(earthX, earthZ)) {
-            this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, palette.slab(), floorBottom + 3);
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, palette.slab(), floorBottom + 3,
+               columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
             continue;
          }
          this.placeCubeNetFacadeDepth(level, chunk, outside, blueprint, palette,
-            earthX, earthZ, floorIndex, floorBottom, floorTop);
+            earthX, earthZ, floorIndex, floorBottom, floorTop,
+            columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
          if (TellusBuildingFacade.shouldPlaceAwning(blueprint, boundaryDistance, earthX, earthZ, floorIndex)) {
-            this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, palette.awning(), floorBottom + 3);
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, palette.awning(), floorBottom + 3,
+               columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
          }
          if (TellusBuildingFacade.shouldPlaceBalcony(blueprint, boundaryDistance, earthX, earthZ, floorIndex, floorBottom, floorTop)
             || residential == ArnisBuildingRules.ResidentialDecoration.BALCONY) {
             this.placeCubeNetBalcony(level, chunk, cell, palette, Math.min(floorTop, floorBottom + 2), facing,
-               blockFacing, blueprint.blueprintSeed(), earthX, earthZ, floorIndex);
+               blockFacing, blueprint.blueprintSeed(), earthX, earthZ, floorIndex,
+               columnCapped, cappedColumnTopY, overlyingLookup);
          } else if (TellusBuildingFacade.shouldPlaceFireEscape(blueprint, boundaryDistance, earthX, earthZ, floorIndex)) {
-            this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, palette.railing(), floorBottom + 1);
-            this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, palette.railing(), floorBottom + 2);
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, palette.railing(), floorBottom + 1,
+               columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, palette.railing(), floorBottom + 2,
+               columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
          } else if (residential == ArnisBuildingRules.ResidentialDecoration.WINDOW_SILL) {
-            this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, palette.slab(), Math.min(floorTop, floorBottom + 2));
-            this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, palette.planter(), Math.min(floorTop, floorBottom + 2) + 1);
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, palette.slab(), Math.min(floorTop, floorBottom + 2),
+               columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, palette.planter(), Math.min(floorTop, floorBottom + 2) + 1,
+               columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
          }
          if (ArnisBuildingRules.shouldPlaceResidentialShutter(
             blueprint, boundaryDistance, earthX, earthZ, floorIndex, floorBottom, floorTop)) {
@@ -3326,20 +3554,25 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
                .setValue(BlockStateProperties.OPEN, Boolean.FALSE);
             for (int y = floorBottom + 1; y <= floorTop; y++) {
                if (y > blueprint.floorY() + 1 && ArnisBuildingRules.floorRow(y, blueprint.floorY()) != 0) {
-                  this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, shutter, y);
+                  this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, shutter, y,
+                     columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
                }
             }
          }
       }
       int roofTop = blueprint.columnTopY(earthX, earthZ, boundaryDistance, true);
-      if (roofTop >= blueprint.roofBaseY(boundaryDistance)
-         && blueprint.isFacadeCell(boundaryDistance, highestFloor)) {
-         this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, palette.trim(), roofTop);
-         this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, palette.slab(), roofTop + 1);
-      }
-      if (roofTop >= blueprint.roofBaseY(boundaryDistance)) {
-         this.placeCubeNetRooftopEquipment(level, chunk, cell, blueprint,
-            boundaryDistance, earthX, earthZ, roofTop);
+      if (!columnCapped && roofTop < cellOverlyingFloorY) {
+         if (roofTop >= blueprint.roofBaseY(boundaryDistance)
+            && blueprint.isFacadeCell(boundaryDistance, highestFloor)) {
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, palette.trim(), roofTop,
+               false, Integer.MAX_VALUE, outsideOverlyingFloorY);
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, palette.slab(), roofTop + 1,
+               false, Integer.MAX_VALUE, outsideOverlyingFloorY);
+         }
+         if (roofTop >= blueprint.roofBaseY(boundaryDistance)) {
+            this.placeCubeNetRooftopEquipment(level, chunk, cell, blueprint,
+               boundaryDistance, earthX, earthZ, roofTop, cellOverlyingFloorY);
+         }
       }
    }
 
@@ -3357,32 +3590,32 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
    private void placeCubeNetRooftopEquipment(WorldGenLevel level, ChunkAccess chunk,
       CubeNetFeatureRasterizer.FaceCell cell, BuildingBlueprint blueprint,
       int boundaryDistance,
-      int earthX, int earthZ, int roofTop) {
+      int earthX, int earthZ, int roofTop, int cellOverlyingFloorY) {
       if (!blueprint.isFacadeCell(boundaryDistance, blueprint.highestActiveFloor(boundaryDistance))) {
          switch (ArnisBuildingRules.rooftopEquipmentAt(blueprint, boundaryDistance, earthX, earthZ)) {
             case HVAC -> {
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.IRON_BLOCK.defaultBlockState(), roofTop + 1);
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), roofTop + 2);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.IRON_BLOCK.defaultBlockState(), roofTop + 1, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), roofTop + 2, false, Integer.MAX_VALUE, cellOverlyingFloorY);
             }
-            case SOLAR_PANEL -> this.placeCubeNetBuildingDecorationBlock(level, chunk, cell,
-               Blocks.DAYLIGHT_DETECTOR.defaultBlockState(), roofTop + 1);
+            case SOLAR_PANEL -> this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, cell,
+               Blocks.DAYLIGHT_DETECTOR.defaultBlockState(), roofTop + 1, false, Integer.MAX_VALUE, cellOverlyingFloorY);
             case ANTENNA -> {
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.IRON_BARS.defaultBlockState(), roofTop + 1);
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.IRON_BARS.defaultBlockState(), roofTop + 2);
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, cell, TellusBlockReferences.lightningRodState(), roofTop + 3);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.IRON_BARS.defaultBlockState(), roofTop + 1, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.IRON_BARS.defaultBlockState(), roofTop + 2, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, cell, TellusBlockReferences.lightningRodState(), roofTop + 3, false, Integer.MAX_VALUE, cellOverlyingFloorY);
             }
             case WATER_TANK -> {
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.BARREL.defaultBlockState(), roofTop + 1);
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.CAULDRON.defaultBlockState(), roofTop + 2);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.BARREL.defaultBlockState(), roofTop + 1, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.CAULDRON.defaultBlockState(), roofTop + 2, false, Integer.MAX_VALUE, cellOverlyingFloorY);
             }
             case VENT_STACK -> {
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.COBBLESTONE_WALL.defaultBlockState(), roofTop + 1);
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.COBBLESTONE_WALL.defaultBlockState(), roofTop + 2);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.COBBLESTONE_WALL.defaultBlockState(), roofTop + 1, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.COBBLESTONE_WALL.defaultBlockState(), roofTop + 2, false, Integer.MAX_VALUE, cellOverlyingFloorY);
             }
             case ROOF_ACCESS -> {
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.STONE_BRICKS.defaultBlockState(), roofTop + 1);
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.STONE_BRICKS.defaultBlockState(), roofTop + 2);
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.STONE_BRICK_SLAB.defaultBlockState(), roofTop + 3);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.STONE_BRICKS.defaultBlockState(), roofTop + 1, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.STONE_BRICKS.defaultBlockState(), roofTop + 2, false, Integer.MAX_VALUE, cellOverlyingFloorY);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, cell, Blocks.STONE_BRICK_SLAB.defaultBlockState(), roofTop + 3, false, Integer.MAX_VALUE, cellOverlyingFloorY);
             }
             case NONE -> {
             }
@@ -3393,7 +3626,8 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
    private void placeCubeNetFacadeDepth(WorldGenLevel level, ChunkAccess chunk,
       CubeNetFeatureRasterizer.FaceCell outside, BuildingBlueprint blueprint,
       TellusBuildingMaterials.BuildingMaterialPalette palette, int earthX, int earthZ,
-      int floorIndex, int floorBottom, int floorTop) {
+      int floorIndex, int floorBottom, int floorTop,
+      boolean columnCapped, int cappedColumnTopY, int outsideOverlyingFloorY) {
       if (floorTop <= floorBottom) return;
       int bay = ArnisBuildingRules.facadeBay(blueprint, earthX, earthZ);
       BlockState lower = palette.accent();
@@ -3403,8 +3637,8 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
             if (bay == 3) {
                // Continue with the full pilaster below.
             } else if (bay < 3) {
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, lower, floorBottom + 1);
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, palette.trim(), floorTop);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, lower, floorBottom + 1, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, palette.trim(), floorTop, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
                return;
             } else return;
          }
@@ -3412,51 +3646,55 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
             if (!ArnisBuildingRules.isFacadeCorner(blueprint, earthX, earthZ, floorIndex)) return;
          }
          case HISTORIC_ORNATE -> {
-            this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, lower, floorBottom + 1);
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, lower, floorBottom + 1, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
             if (bay == 0 || bay == 2) {
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, palette.trim(), Math.max(floorBottom + 2, floorTop - 1));
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, palette.trim(), Math.max(floorBottom + 2, floorTop - 1), columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
             }
-            this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, palette.trim(), floorTop + 1);
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, palette.trim(), floorTop + 1, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
             return;
          }
          case RELIGIOUS_BUTTRESS -> {
             if (bay != 0) {
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, palette.trim(), floorTop + 1);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, palette.trim(), floorTop + 1, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
                return;
             }
          }
          case SKYSCRAPER_FINS -> {
-            this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, lower, floorBottom + 1);
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, lower, floorBottom + 1, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
             if (bay != 3) {
-               this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, palette.trim(), floorTop);
+               this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, palette.trim(), floorTop, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
                return;
             }
          }
          case NONE -> { return; }
       }
       for (int y = floorBottom + 1; y <= floorTop; y++) {
-         this.placeCubeNetBuildingDecorationBlock(level, chunk, outside, y == floorTop ? palette.accent() : lower, y);
+         this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, outside, y == floorTop ? palette.accent() : lower, y,
+            columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
       }
    }
 
    private void placeCubeNetBalcony(WorldGenLevel level, ChunkAccess chunk,
       CubeNetFeatureRasterizer.FaceCell cell, TellusBuildingMaterials.BuildingMaterialPalette palette,
       int balconyY, Direction facing, Direction blockFacing,
-      long blueprintSeed, int earthX, int earthZ, int floorIndex) {
+      long blueprintSeed, int earthX, int earthZ, int floorIndex,
+      boolean columnCapped, int cappedColumnTopY, OverlyingFloorLookup overlyingLookup) {
       Direction tangent = facing.getClockWise();
       for (int offset = -1; offset <= 1; offset++) {
          for (int depth = 1; depth <= 2; depth++) {
             CubeNetFeatureRasterizer.FaceCell target = this.offsetFaceCell(cell,
                facing.getStepX() * depth + tangent.getStepX() * offset,
                facing.getStepZ() * depth + tangent.getStepZ() * offset);
-            if (target != null) this.placeCubeNetBuildingDecorationBlock(level, chunk, target, palette.slab(), balconyY);
+            if (target != null) this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, target, palette.slab(), balconyY,
+               columnCapped, cappedColumnTopY, overlyingLookup.floorYAt(target.face(), target.x(), target.z()));
          }
       }
       for (int offset = -1; offset <= 1; offset++) {
          CubeNetFeatureRasterizer.FaceCell target = this.offsetFaceCell(cell,
             facing.getStepX() * 3 + tangent.getStepX() * offset,
             facing.getStepZ() * 3 + tangent.getStepZ() * offset);
-         if (target != null) this.placeCubeNetBuildingDecorationBlock(level, chunk, target, palette.railing(), balconyY + 1);
+         if (target != null) this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, target, palette.railing(), balconyY + 1,
+            columnCapped, cappedColumnTopY, overlyingLookup.floorYAt(target.face(), target.x(), target.z()));
       }
       for (int depth = 1; depth <= 2; depth++) {
          CubeNetFeatureRasterizer.FaceCell left = this.offsetFaceCell(cell,
@@ -3465,8 +3703,10 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
          CubeNetFeatureRasterizer.FaceCell right = this.offsetFaceCell(cell,
             facing.getStepX() * depth + tangent.getStepX() * 2,
             facing.getStepZ() * depth + tangent.getStepZ() * 2);
-         if (left != null) this.placeCubeNetBuildingDecorationBlock(level, chunk, left, palette.railing(), balconyY + 1);
-         if (right != null) this.placeCubeNetBuildingDecorationBlock(level, chunk, right, palette.railing(), balconyY + 1);
+         if (left != null) this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, left, palette.railing(), balconyY + 1,
+            columnCapped, cappedColumnTopY, overlyingLookup.floorYAt(left.face(), left.x(), left.z()));
+         if (right != null) this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, right, palette.railing(), balconyY + 1,
+            columnCapped, cappedColumnTopY, overlyingLookup.floorYAt(right.face(), right.x(), right.z()));
       }
       int roll = Math.floorMod((int)(blueprintSeed ^ (long)earthX * 341873128712L
          ^ (long)earthZ * 132897987541L ^ (long)floorIndex * 31L), 100);
@@ -3474,53 +3714,62 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
          facing.getStepX() + tangent.getStepX() * (roll < 50 ? -1 : 1),
          facing.getStepZ() + tangent.getStepZ() * (roll < 50 ? -1 : 1));
       if (furniture != null) {
+         int furnitureOverlying = overlyingLookup.floorYAt(furniture.face(), furniture.x(), furniture.z());
          if (roll < 30) {
-            this.placeCubeNetBuildingDecorationBlock(level, chunk, furniture, Blocks.CAULDRON.defaultBlockState(), balconyY + 1);
-            this.placeCubeNetBuildingDecorationBlock(level, chunk, furniture, Blocks.OAK_LEAVES.defaultBlockState(), balconyY + 2);
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, furniture, Blocks.CAULDRON.defaultBlockState(), balconyY + 1,
+               columnCapped, cappedColumnTopY, furnitureOverlying);
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, furniture, Blocks.OAK_LEAVES.defaultBlockState(), balconyY + 2,
+               columnCapped, cappedColumnTopY, furnitureOverlying);
          } else if (roll < 55) {
-            this.placeCubeNetBuildingDecorationBlock(level, chunk, furniture,
-               Blocks.OAK_STAIRS.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, blockFacing.getOpposite()), balconyY + 1);
+            this.placeGuardedCubeNetBuildingDecorationBlock(level, chunk, furniture,
+               Blocks.OAK_STAIRS.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, blockFacing.getOpposite()), balconyY + 1,
+               columnCapped, cappedColumnTopY, furnitureOverlying);
          }
       }
    }
 
    private void placeCubeNetApronBalcony(WorldGenLevel level, ChunkAccess chunk,
       CubeNetApronResolver.ChunkProjection apron, CubeNetFeatureRasterizer.FaceCell cell,
-      TellusBuildingMaterials.BuildingMaterialPalette palette, int balconyY, Direction facing) {
+      TellusBuildingMaterials.BuildingMaterialPalette palette, int balconyY, Direction facing,
+      boolean columnCapped, int cappedColumnTopY, OverlyingFloorLookup overlyingLookup) {
       Direction tangent = facing.getClockWise();
       for (int offset = -1; offset <= 1; offset++) {
          for (int depth = 1; depth <= 2; depth++) {
             this.placeCubeNetApronBalconyCell(level, chunk, apron, cell,
                facing.getStepX() * depth + tangent.getStepX() * offset,
                facing.getStepZ() * depth + tangent.getStepZ() * offset,
-               palette.slab(), balconyY);
+               palette.slab(), balconyY, columnCapped, cappedColumnTopY, overlyingLookup);
          }
       }
       for (int offset = -1; offset <= 1; offset++) {
          this.placeCubeNetApronBalconyCell(level, chunk, apron, cell,
             facing.getStepX() * 3 + tangent.getStepX() * offset,
             facing.getStepZ() * 3 + tangent.getStepZ() * offset,
-            palette.railing(), balconyY + 1);
+            palette.railing(), balconyY + 1, columnCapped, cappedColumnTopY, overlyingLookup);
       }
       for (int depth = 1; depth <= 2; depth++) {
          this.placeCubeNetApronBalconyCell(level, chunk, apron, cell,
             facing.getStepX() * depth - tangent.getStepX() * 2,
             facing.getStepZ() * depth - tangent.getStepZ() * 2,
-            palette.railing(), balconyY + 1);
+            palette.railing(), balconyY + 1, columnCapped, cappedColumnTopY, overlyingLookup);
          this.placeCubeNetApronBalconyCell(level, chunk, apron, cell,
             facing.getStepX() * depth + tangent.getStepX() * 2,
             facing.getStepZ() * depth + tangent.getStepZ() * 2,
-            palette.railing(), balconyY + 1);
+            palette.railing(), balconyY + 1, columnCapped, cappedColumnTopY, overlyingLookup);
       }
    }
 
    private void placeCubeNetApronBalconyCell(WorldGenLevel level, ChunkAccess chunk,
       CubeNetApronResolver.ChunkProjection apron, CubeNetFeatureRasterizer.FaceCell origin,
-      int dx, int dz, BlockState state, int y) {
+      int dx, int dz, BlockState state, int y,
+      boolean columnCapped, int cappedColumnTopY, OverlyingFloorLookup overlyingLookup) {
       CubeNetFeatureRasterizer.FaceCell target = this.offsetFaceCell(origin, dx, dz);
       if (target == null) return;
       int[] local = this.sourceLocalForTarget(apron, target);
-      if (local != null) this.placeCubeNetApronBuildingBlock(level, chunk, apron, target, state, y, local);
+      if (local != null) {
+         this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, target, state, y, local,
+            columnCapped, cappedColumnTopY, overlyingLookup.floorYAt(target.face(), target.x(), target.z()));
+      }
    }
 
    private CubeNetFeatureRasterizer.FaceCell offsetFaceCell(
@@ -3563,7 +3812,8 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
    private void placeCubeNetApronFacadeDepth(WorldGenLevel level, ChunkAccess chunk,
       CubeNetApronResolver.ChunkProjection apron, CubeNetFeatureRasterizer.FaceCell outside,
       BuildingBlueprint blueprint, TellusBuildingMaterials.BuildingMaterialPalette palette,
-      int earthX, int earthZ, int floorIndex, int floorBottom, int floorTop, int[] local) {
+      int earthX, int earthZ, int floorIndex, int floorBottom, int floorTop, int[] local,
+      boolean columnCapped, int cappedColumnTopY, int outsideOverlyingFloorY) {
       if (floorTop <= floorBottom) return;
       int bay = ArnisBuildingRules.facadeBay(blueprint, earthX, earthZ);
       BlockState lower = palette.accent();
@@ -3573,8 +3823,8 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
             if (bay == 3) {
                // Continue with the full pilaster below.
             } else if (bay < 3) {
-               this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, lower, floorBottom + 1, local);
-               this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.trim(), floorTop, local);
+               this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, lower, floorBottom + 1, local, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
+               this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.trim(), floorTop, local, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
                return;
             } else return;
          }
@@ -3582,31 +3832,31 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
             if (!ArnisBuildingRules.isFacadeCorner(blueprint, earthX, earthZ, floorIndex)) return;
          }
          case HISTORIC_ORNATE -> {
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, lower, floorBottom + 1, local);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, lower, floorBottom + 1, local, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
             if (bay == 0 || bay == 2) {
-               this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.trim(), Math.max(floorBottom + 2, floorTop - 1), local);
+               this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.trim(), Math.max(floorBottom + 2, floorTop - 1), local, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
             }
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.trim(), floorTop + 1, local);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.trim(), floorTop + 1, local, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
             return;
          }
          case RELIGIOUS_BUTTRESS -> {
             if (bay != 0) {
-               this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.trim(), floorTop + 1, local);
+               this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.trim(), floorTop + 1, local, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
                return;
             }
          }
          case SKYSCRAPER_FINS -> {
-            this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, lower, floorBottom + 1, local);
+            this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, lower, floorBottom + 1, local, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
             if (bay != 3) {
-               this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.trim(), floorTop, local);
+               this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside, palette.trim(), floorTop, local, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
                return;
             }
          }
          case NONE -> { return; }
       }
       for (int y = floorBottom + 1; y <= floorTop; y++) {
-         this.placeCubeNetApronBuildingBlock(level, chunk, apron, outside,
-            y == floorTop ? palette.accent() : lower, y, local);
+         this.placeGuardedCubeNetApronBuildingBlock(level, chunk, apron, outside,
+            y == floorTop ? palette.accent() : lower, y, local, columnCapped, cappedColumnTopY, outsideOverlyingFloorY);
       }
    }
 
@@ -3661,26 +3911,30 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
    private void placeCubeNetRoofDetail(WorldGenLevel level, ChunkAccess chunk,
       CubeNetApronResolver.ChunkProjection apron, CubeNetFeatureRasterizer.FaceCell cell, int[] local,
       BuildingBlueprint blueprint, TellusBuildingMaterials.BuildingMaterialPalette palette,
-      int boundaryDistance, int earthX, int earthZ, int detailBaseY) {
+      int boundaryDistance, int earthX, int earthZ, int detailBaseY, int maxExclusiveY) {
       BlockState detail = TellusBuildingMaterials.resolveLodRoofDetailBlock(
          blueprint, palette, boundaryDistance, earthX, earthZ);
       if (detail == null) return;
       int height = TellusBuildingMaterials.resolveLodRoofDetailHeight(blueprint, boundaryDistance, earthX, earthZ);
       for (int dy = 0; dy < Math.max(1, height); dy++) {
-         this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, detail, detailBaseY + dy, local);
+         int y = detailBaseY + dy;
+         if (y >= maxExclusiveY) break;
+         this.placeCubeNetApronBuildingBlock(level, chunk, apron, cell, detail, y, local);
       }
    }
 
    private void placeCubeNetRoofDetail(WorldGenLevel level, ChunkAccess chunk,
       CubeNetFeatureRasterizer.FaceCell cell, BuildingBlueprint blueprint,
       TellusBuildingMaterials.BuildingMaterialPalette palette, int boundaryDistance,
-      int earthX, int earthZ, int detailBaseY) {
+      int earthX, int earthZ, int detailBaseY, int maxExclusiveY) {
       BlockState detail = TellusBuildingMaterials.resolveLodRoofDetailBlock(
          blueprint, palette, boundaryDistance, earthX, earthZ);
       if (detail == null) return;
       int height = TellusBuildingMaterials.resolveLodRoofDetailHeight(blueprint, boundaryDistance, earthX, earthZ);
       for (int dy = 0; dy < Math.max(1, height); dy++) {
-         this.placeCubeNetBuildingBlock(level, chunk, cell, detail, detailBaseY + dy);
+         int y = detailBaseY + dy;
+         if (y >= maxExclusiveY) break;
+         this.placeCubeNetBuildingBlock(level, chunk, cell, detail, y);
       }
    }
 
