@@ -121,7 +121,7 @@ public final class SphereTerrainMaterializer {
    ColumnPlan plan(SphereChunkSampler.SurfaceData data, int minY, int maxY) {
       Objects.requireNonNull(data, "data");
       if (!data.elevationAvailable()) throw new IllegalStateException("spherical terrain elevation is unavailable");
-      int surfaceY = this.height(data.elevationMeters());
+      int surfaceY = this.height(data);
       int waterY = this.enableWater && data.waterAvailable() ? this.height(data.waterSurfaceMeters()) : surfaceY;
       if (surfaceY < minY + 1 || surfaceY >= maxY || waterY >= maxY) {
          throw new IllegalStateException("spherical terrain needs vertical range [" + surfaceY + ", " + waterY
@@ -173,6 +173,12 @@ public final class SphereTerrainMaterializer {
          }
       }
       return List.copyOf(layers);
+   }
+
+   /** Final integer ground-top adjustment is not scaled or rounded a second time. */
+   public int height(SphereChunkSampler.SurfaceData data) {
+      return TellusSphericalColumnRules.groundHeight(data, this.worldScale, this.seaLevel,
+         this.terrestrialHeightScale, this.oceanicHeightScale);
    }
 
    /** No Mercator sec(latitude) correction: these are radial physical metres. */
@@ -227,6 +233,10 @@ public final class SphereTerrainMaterializer {
       StrataPolicy.Column strata) {
       ColumnPlan withStrata(StrataPolicy.Column strata) {
          return new ColumnPlan(this.surfaceY, this.waterY, this.top, this.filler, this.surfaceDepth, strata);
+      }
+      ColumnPlan withSurface(BlockState top, BlockState filler) {
+         return new ColumnPlan(this.surfaceY, this.waterY, Objects.requireNonNull(top, "top"),
+            Objects.requireNonNull(filler, "filler"), this.surfaceDepth, this.strata);
       }
       int topY() { return Math.max(this.surfaceY, this.waterY); }
       BlockState stateAt(int y, int minY) {
