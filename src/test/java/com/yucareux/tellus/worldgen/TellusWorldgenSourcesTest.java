@@ -16,6 +16,26 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class TellusWorldgenSourcesTest {
+   @org.junit.jupiter.api.io.TempDir static java.nio.file.Path directory;
+   private static String previousGameDir;
+   private static String previousConfigDir;
+
+   @org.junit.jupiter.api.BeforeAll static void configurePlatform() {
+      previousGameDir = System.getProperty("tellus.gameDir");
+      previousConfigDir = System.getProperty("tellus.configDir");
+      System.setProperty("tellus.gameDir", directory.toString());
+      System.setProperty("tellus.configDir", directory.resolve("config").toString());
+      net.minecraft.SharedConstants.tryDetectVersion();
+      net.minecraft.server.Bootstrap.bootStrap();
+   }
+
+   @org.junit.jupiter.api.AfterAll static void restorePlatform() {
+      if (previousGameDir == null) System.clearProperty("tellus.gameDir");
+      else System.setProperty("tellus.gameDir", previousGameDir);
+      if (previousConfigDir == null) System.clearProperty("tellus.configDir");
+      else System.setProperty("tellus.configDir", previousConfigDir);
+   }
+
    @Test
    void syntheticSphericalSamplerIsExplicitAndDeterministic() {
       String previous = System.getProperty("tellus.sphere.syntheticSampler");
@@ -44,6 +64,36 @@ class TellusWorldgenSourcesTest {
       assertEquals(1.0, settings.worldScale());
       assertEquals(37, settings.effectiveHeightOffset());
       assertEquals(EarthGeneratorSettings.DEFAULT.demSelection(), settings.demSelection());
+      assertFalse(settings.automaticHeightScaling());
+      assertFalse(settings.experimentalIncreaseHeight());
+      assertEquals(1.0, settings.effectiveTerrestrialHeightScale());
+      assertEquals(1.0, settings.effectiveOceanicHeightScale());
+      // The same 482 m DEM must be 482 blocks above Cube-Net sea level at
+      // Wangjiang and every latitude; planar Mercator scaling made it ~560.
+      for (double latitude : new double[]{0.0, 30.629164615, 60.0}) {
+         double z = EarthProjection.latToBlockZ(latitude, settings.worldScale());
+         assertEquals(519, TerrainHeightTransform.blockOffset(482.0, z,
+            settings.effectiveVerticalWorldScale(), settings.effectiveTerrestrialHeightScale(),
+            settings.effectiveOceanicHeightScale(), settings.experimentalIncreaseHeight(),
+            settings.automaticHeightScaling()) + settings.effectiveHeightOffset());
+      }
+   }
+
+   @Test
+   void optionalSitePackagesAreLazyAndRepeatedAccessUsesOneSnapshot() {
+      String key = com.yucareux.tellus.world.data.osm.TellusOsmSiteSource.MANIFEST_PROPERTY;
+      String previous = System.getProperty(key);
+      try {
+         System.setProperty(key, directory.resolve("missing-optional-site-manifest.json").toString());
+         assertTrue(TellusWorldgenSources.osmRoads() != null,
+            "unrelated source access must not initialize the optional site package");
+         System.clearProperty(key);
+         var sites = TellusWorldgenSources.osmSites();
+         assertTrue(sites == TellusWorldgenSources.osmSites());
+         assertFalse(sites.revision().isBlank());
+      } finally {
+         if (previous == null) System.clearProperty(key); else System.setProperty(key, previous);
+      }
    }
 
    @Test

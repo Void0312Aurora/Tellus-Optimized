@@ -215,8 +215,15 @@ public final class SphereChunkSampler {
       double waterSurfaceMeters,
       WaterKind waterKind,
       GeologyData geology,
-      com.yucareux.tellus.worldgen.TerrainSlopePolicy.Neighbourhood neighbourhood
+      com.yucareux.tellus.worldgen.TerrainSlopePolicy.Neighbourhood neighbourhood,
+      Integer groundTopOverride
    ) {
+      /** Legacy raw-source constructor: no integer ground-top adjustment. */
+      public SurfaceData(double elevationMeters, int coverClass, double waterSurfaceMeters,
+         WaterKind waterKind, GeologyData geology,
+         com.yucareux.tellus.worldgen.TerrainSlopePolicy.Neighbourhood neighbourhood) {
+         this(elevationMeters, coverClass, waterSurfaceMeters, waterKind, geology, neighbourhood, null);
+      }
       public SurfaceData(double elevationMeters, int coverClass) {
          this(elevationMeters, coverClass, Double.NaN, WaterKind.NONE, null,
             com.yucareux.tellus.worldgen.TerrainSlopePolicy.Neighbourhood.MISSING);
@@ -244,20 +251,25 @@ public final class SphereChunkSampler {
             throw new IllegalArgumentException("water surface requires finite terrain at or below it");
          }
       }
+      /** Final solid ground-top block Y; raw elevation/water metadata stays unchanged. */
+      public SurfaceData withGroundTopY(int groundTopY) {
+         return new SurfaceData(this.elevationMeters, this.coverClass, this.waterSurfaceMeters,
+            this.waterKind, this.geology, this.neighbourhood, groundTopY);
+      }
       public SurfaceData withNeighbourhood(
          com.yucareux.tellus.worldgen.TerrainSlopePolicy.Neighbourhood value
       ) {
          return new SurfaceData(this.elevationMeters, this.coverClass, this.waterSurfaceMeters,
-            this.waterKind, this.geology, Objects.requireNonNull(value, "neighbourhood"));
+            this.waterKind, this.geology, Objects.requireNonNull(value, "neighbourhood"), this.groundTopOverride);
       }
       public SurfaceData withElevation(double value) {
          return new SurfaceData(value, this.coverClass, this.waterSurfaceMeters,
-            this.waterKind, this.geology, this.neighbourhood);
+            this.waterKind, this.geology, this.neighbourhood, this.groundTopOverride);
       }
       /** Returns this column as dry terrain while retaining its land-cover and geology metadata. */
       public SurfaceData withoutWater() {
          return new SurfaceData(this.elevationMeters, this.coverClass, Double.NaN,
-            WaterKind.NONE, this.geology, this.neighbourhood);
+            WaterKind.NONE, this.geology, this.neighbourhood, this.groundTopOverride);
       }
       public boolean elevationAvailable() { return Double.isFinite(this.elevationMeters); }
       public boolean waterAvailable() { return Double.isFinite(this.waterSurfaceMeters); }

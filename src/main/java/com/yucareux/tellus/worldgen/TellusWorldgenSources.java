@@ -19,6 +19,7 @@ import com.yucareux.tellus.world.data.osm.TellusOsmBuildingSource;
 import com.yucareux.tellus.world.data.osm.TellusOsmInfrastructureSource;
 import com.yucareux.tellus.world.data.osm.TellusOsmRoadSource;
 import com.yucareux.tellus.world.data.osm.TellusOsmSandSource;
+import com.yucareux.tellus.world.data.osm.TellusOsmSiteSource;
 import com.yucareux.tellus.world.data.osm.TellusOsmWaterSource;
 import com.yucareux.tellus.worldgen.global.SphereChunkSampler;
 import com.yucareux.tellus.worldgen.global.SphereWorldModel;
@@ -221,6 +222,15 @@ public final class TellusWorldgenSources {
       return OSM_BUILDINGS;
    }
 
+   /** Optional site packages are loaded only when a site consumer requests them. */
+   public static TellusOsmSiteSource osmSites() {
+      return SiteSourceHolder.INSTANCE;
+   }
+
+   private static final class SiteSourceHolder {
+      private static final TellusOsmSiteSource INSTANCE = TellusOsmSiteSource.loadConfigured();
+   }
+
    public static TellusOsmWaterSource osmWater() {
       return OSM_WATER;
    }
@@ -261,6 +271,13 @@ public final class TellusWorldgenSources {
       }
       object.addProperty("world_scale", worldScale);
       object.addProperty("height_offset", seaLevel);
+      // Cube-Net uses elevation / worldScale on the sphere. Earth's planar
+      // Mercator latitude correction would raise only water (about 78 blocks
+      // at Wangjiang), while native dry terrain keeps its physical elevation.
+      object.addProperty("automatic_height_scaling", false);
+      object.addProperty("experimental_increase_height", false);
+      object.addProperty("terrestrial_height_scale", 1.0);
+      object.addProperty("oceanic_height_scale", 1.0);
       return EarthGeneratorSettings.CODEC.parse(JsonOps.INSTANCE, object)
          .resultOrPartial(error -> {
             throw new IllegalStateException("Unable to decode Cube-Net water settings: " + error);

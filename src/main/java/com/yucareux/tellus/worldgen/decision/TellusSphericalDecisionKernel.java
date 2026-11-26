@@ -73,7 +73,8 @@ public final class TellusSphericalDecisionKernel {
       int terrainY;
       int waterY;
       try {
-         terrainY = height(generation, data.elevationMeters());
+         terrainY = TellusSphericalColumnRules.groundHeight(data, generation.worldScale(), generation.seaLevel(),
+             this.settings.terrestrialHeightScale(), this.settings.oceanicHeightScale());
          waterY = this.settings.enableWater() && data.waterAvailable()
             ? height(generation, data.waterSurfaceMeters()) : terrainY;
       } catch (IllegalArgumentException error) {

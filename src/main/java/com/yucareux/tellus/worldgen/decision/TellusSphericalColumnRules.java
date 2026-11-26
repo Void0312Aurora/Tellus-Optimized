@@ -29,6 +29,18 @@ public final class TellusSphericalColumnRules {
       return (int)height;
    }
 
+   /**
+    * Final solid ground-top Y. An explicit integer adjustment is already in
+    * block coordinates and must not be scaled or rounded again. Water levels
+    * continue through height(double, ...) independently.
+    */
+   public static int groundHeight(com.yucareux.tellus.worldgen.global.SphereChunkSampler.SurfaceData data,
+      double worldScale, int seaLevel, double terrestrialHeightScale, double oceanicHeightScale) {
+      Objects.requireNonNull(data, "data");
+      return data.groundTopOverride() != null ? data.groundTopOverride()
+         : height(data.elevationMeters(), worldScale, seaLevel, terrestrialHeightScale, oceanicHeightScale);
+   }
+
    /** Retains the native MapUnit-before-lithology priority, ECEF coordinates, scale and seed. */
    public static StrataPolicy.Column strata(SphereColumnContext column, double scale, int seaLevel, long seed) {
       Objects.requireNonNull(column, "column");
