@@ -195,6 +195,34 @@ class TreeLeafDecayTest {
    }
 
    @Test
+   void columnWriteGuardBlocksOverhangingCanopyAndBushWritesWhileKeepingAllowedColumnsIntact() {
+      TestWorld world = new TestWorld();
+      // Guard forbids writes at x >= 2 (simulating an adjacent hard-surface site).
+      java.util.function.BiPredicate<Integer, Integer> guard = (x, z) -> x < 2;
+      TellusProceduralTreeGenerator.TreePlan treePlan = new TellusProceduralTreeGenerator.TreePlan(
+         TellusProceduralTreeGenerator.Profile.TEMPERATE_BROADLEAF, 10, 1, 4, 4, 7, 0, 0, false, false);
+      assertTrue(TellusProceduralTreeGenerator.place(world.level, new BlockPos(0, 64, 0), treePlan, 42L, guard));
+      assertTrue(world.state(new BlockPos(0, 65, 0)).is(BlockTags.LOGS));
+      assertTrue(world.leafCount() > 0, "unblocked side must retain canopy leaves");
+      for (Map.Entry<BlockPos, BlockState> entry : world.blocks.entrySet()) {
+         assertTrue(entry.getKey().getX() < 2, "column guard leaked tree block to " + entry.getKey() + ": " + entry.getValue());
+      }
+
+      TestWorld bushWorld = new TestWorld();
+      TellusProceduralTreeGenerator.TreePlan bushPlan = TellusProceduralTreeGenerator.plan(
+         TellusProceduralTreeGenerator.Profile.TROPICAL,
+         new TellusCanopyHeightSource.CanopySample(true, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1, 1), 17L);
+      assertTrue(bushPlan.bush());
+      assertTrue(TellusProceduralTreeGenerator.place(bushWorld.level, new BlockPos(1, 64, 0), bushPlan, 17L, guard));
+      assertTrue(bushWorld.state(new BlockPos(1, 65, 0)).is(BlockTags.LOGS));
+      for (BlockPos pos : bushWorld.blocks.keySet()) {
+         assertTrue(pos.getX() < 2, "column guard leaked bush block to " + pos);
+      }
+      assertFalse(TellusProceduralTreeGenerator.place(bushWorld.level, new BlockPos(2, 64, 0), bushPlan, 17L, guard),
+         "tree anchored directly inside a guarded column must be rejected");
+   }
+
+   @Test
    void everyTreeProfileSmallTreeAndBushProducesStableDecayableLeaves() throws Exception {
       for (TellusProceduralTreeGenerator.Profile profile : TellusProceduralTreeGenerator.Profile.values()) {
          for (long seed : new long[]{0L, 17L, 912341L}) {

@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
@@ -18,13 +19,20 @@ import net.minecraft.world.level.block.state.BlockState;
 final class TreePlacement {
    private static final int PLACEMENT_FLAGS = 260;
    private static final int DECAY_DISTANCE = 7;
+   private static final BiPredicate<Integer, Integer> ALWAYS_ALLOW = (x, z) -> true;
    private final WorldGenLevel level;
+   private final BiPredicate<Integer, Integer> columnGuard;
    // Keep full positions: Tellus worlds can exceed vanilla's packed Y range.
    private final Map<BlockPos, BlockState> leaves = new LinkedHashMap<>();
    private final Set<BlockPos> logs = new LinkedHashSet<>();
 
    TreePlacement(WorldGenLevel level) {
+      this(level, ALWAYS_ALLOW);
+   }
+
+   TreePlacement(WorldGenLevel level, BiPredicate<Integer, Integer> columnGuard) {
       this.level = level;
+      this.columnGuard = columnGuard != null ? columnGuard : ALWAYS_ALLOW;
    }
 
    boolean setLog(BlockPos position, BlockState log) {
@@ -93,7 +101,7 @@ final class TreePlacement {
          // Noisy crowns can contain isolated leaves or tips beyond the vanilla
          // six-leaf support range. Omit them instead of generating foliage that
          // immediately decays when the chunk starts ticking.
-         if (entry.getValue().getValue(LeavesBlock.DISTANCE) < DECAY_DISTANCE) {
+         if (entry.getValue().getValue(LeavesBlock.DISTANCE) < DECAY_DISTANCE && this.canWrite(entry.getKey())) {
             this.level.setBlock(entry.getKey(), entry.getValue(), PLACEMENT_FLAGS);
          }
       }
@@ -118,6 +126,8 @@ final class TreePlacement {
    }
 
    private boolean canWrite(BlockPos position) {
-      return MinecraftVersionCompat.isInsideBuildHeight(this.level, position) && this.level.ensureCanWrite(position);
+      return MinecraftVersionCompat.isInsideBuildHeight(this.level, position)
+         && this.level.ensureCanWrite(position)
+         && this.columnGuard.test(position.getX(), position.getZ());
    }
 }

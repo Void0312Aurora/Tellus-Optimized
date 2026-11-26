@@ -9,6 +9,7 @@ import com.yucareux.tellus.world.data.resolve.ResolveRealm;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Random;
+import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -46,6 +47,7 @@ public final class TellusProceduralTreeGenerator {
    private static final long PLAN_SALT = 0x42C5A19F371D2E6BL;
    private static final long REGIONAL_PROFILE_SALT = 0x718D3A42E5C690F1L;
    private static final long BUSH_FOLIAGE_SALT = 0x2A7856E43D19BC0FL;
+   private static final BiPredicate<Integer, Integer> ALWAYS_ALLOW_COLUMN = (x, z) -> true;
 
    private TellusProceduralTreeGenerator() {
    }
@@ -217,7 +219,18 @@ public final class TellusProceduralTreeGenerator {
       TellusCanopyHeightSource.CanopySample canopy,
       long seed
    ) {
-      return place(level, ground, biome, ResolveEcoregion.UNKNOWN, canopy, seed);
+      return place(level, ground, biome, ResolveEcoregion.UNKNOWN, canopy, seed, null);
+   }
+
+   public static boolean place(
+      WorldGenLevel level,
+      BlockPos ground,
+      Holder<Biome> biome,
+      TellusCanopyHeightSource.CanopySample canopy,
+      long seed,
+      BiPredicate<Integer, Integer> columnGuard
+   ) {
+      return place(level, ground, biome, ResolveEcoregion.UNKNOWN, canopy, seed, columnGuard);
    }
 
    public static boolean place(
@@ -228,15 +241,38 @@ public final class TellusProceduralTreeGenerator {
       TellusCanopyHeightSource.CanopySample canopy,
       long seed
    ) {
-      return place(level, ground, plan(biome, ecoregion, canopy, seed), seed);
+      return place(level, ground, biome, ecoregion, canopy, seed, null);
+   }
+
+   public static boolean place(
+      WorldGenLevel level,
+      BlockPos ground,
+      Holder<Biome> biome,
+      ResolveEcoregion ecoregion,
+      TellusCanopyHeightSource.CanopySample canopy,
+      long seed,
+      BiPredicate<Integer, Integer> columnGuard
+   ) {
+      return place(level, ground, plan(biome, ecoregion, canopy, seed), seed, columnGuard);
    }
 
    static boolean place(WorldGenLevel level, BlockPos ground, TreePlan plan, long seed) {
-      if (!plan.present()) {
+      return place(level, ground, plan, seed, null);
+   }
+
+   static boolean place(
+      WorldGenLevel level,
+      BlockPos ground,
+      TreePlan plan,
+      long seed,
+      BiPredicate<Integer, Integer> columnGuard
+   ) {
+      BiPredicate<Integer, Integer> guard = columnGuard != null ? columnGuard : ALWAYS_ALLOW_COLUMN;
+      if (!plan.present() || !guard.test(ground.getX(), ground.getZ())) {
          return false;
       }
       if (plan.bush()) {
-         return placeBush(level, ground, plan, seed);
+         return placeBush(level, ground, plan, seed, guard);
       }
       int availableHeight = MinecraftVersionCompat.maxBuildHeight(level) - ground.getY() - 2;
       if (availableHeight < MIN_TREE_HEIGHT) {
@@ -252,7 +288,7 @@ public final class TellusProceduralTreeGenerator {
       Palette palette = palette(plan.profile(), seed);
       BlockState log = palette.log().defaultBlockState();
       BlockState leaves = palette.leaves().defaultBlockState();
-      TreePlacement tree = new TreePlacement(level);
+      TreePlacement tree = new TreePlacement(level, guard);
       growRoots(tree, ground, plan, log, seed);
       growTrunk(tree, ground, plan, log);
       if (plan.height() <= 6) {
@@ -292,7 +328,13 @@ public final class TellusProceduralTreeGenerator {
       return true;
    }
 
-   private static boolean placeBush(WorldGenLevel level, BlockPos ground, TreePlan plan, long seed) {
+   private static boolean placeBush(
+      WorldGenLevel level,
+      BlockPos ground,
+      TreePlan plan,
+      long seed,
+      BiPredicate<Integer, Integer> columnGuard
+   ) {
       BlockPos logPosition = ground.above();
       BlockPos crownTop = logPosition.above(2);
       if (!MinecraftVersionCompat.isInsideBuildHeight(level, logPosition)
@@ -307,7 +349,7 @@ public final class TellusProceduralTreeGenerator {
       Palette palette = palette(plan.profile(), seed);
       BlockState log = axis(palette.log().defaultBlockState(), Direction.Axis.Y);
       BlockState leaves = palette.leaves().defaultBlockState();
-      TreePlacement tree = new TreePlacement(level);
+      TreePlacement tree = new TreePlacement(level, columnGuard);
       if (!tree.setLog(logPosition, log)) {
          return false;
       }

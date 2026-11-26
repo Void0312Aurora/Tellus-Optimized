@@ -1069,20 +1069,6 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
       CubeNetLayout.Face face, List<com.yucareux.tellus.world.data.osm.OsmSiteFeature> features,
       List<com.yucareux.tellus.world.data.geo.GeodeticBounds> coverage
    ) {
-      int minU = Integer.MAX_VALUE, minV = Integer.MAX_VALUE, maxU = Integer.MIN_VALUE, maxV = Integer.MIN_VALUE;
-      for (var feature : features) for (int r = 0; r < feature.partCount(); r++) for (int i = 0; i < feature.pointCount(r); i++) {
-         var p = CubeNetFeatureProjector.project(this.model, this.adapter.layout(), feature.latAt(r, i), feature.lonAt(r, i)).orElseThrow();
-         if (p.face() != face.index()) throw new IllegalStateException("cross-face site protection needs a unified chart");
-         minU = Math.min(minU, (int)Math.floor(p.faceX())); maxU = Math.max(maxU, (int)Math.ceil(p.faceX()));
-         minV = Math.min(minV, (int)Math.floor(p.faceZ())); maxV = Math.max(maxV, (int)Math.ceil(p.faceZ()));
-      }
-      int pad = com.yucareux.tellus.worldgen.site.SitePlan.Settings.defaults().transitionWidth() + 2;
-      minU = Math.max(0, minU - pad); minV = Math.max(0, minV - pad);
-      maxU = Math.min(this.adapter.layout().faceSize() - 1, maxU + pad);
-      maxV = Math.min(this.adapter.layout().faceSize() - 1, maxV + pad);
-      if (((long)maxU - minU + 1) * ((long)maxV - minV + 1) > 4L * com.yucareux.tellus.worldgen.site.SitePlan.Settings.defaults().maxArea())
-         throw new IllegalStateException("complete native site protection exceeds component budget");
-      java.util.Set<CubeNetFeatureRasterizer.FaceCell> protectedCells = new java.util.HashSet<>();
       java.util.Set<OsmBuildingFeature> buildings = new java.util.LinkedHashSet<>();
       java.util.Set<RoadFeature> roads = new java.util.LinkedHashSet<>();
       java.util.Set<RoadAreaFeature> areas = new java.util.LinkedHashSet<>();
@@ -1096,9 +1082,52 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
             throw new IllegalStateException("complete site road/building/water protection is unavailable");
          buildings.addAll(b.features()); roads.addAll(r.features()); areas.addAll(a.features()); waters.addAll(w.features());
       }
-      for (var b : buildings) protectedCells.addAll(CubeNetFeatureRasterizer.buildingCells(this.model, this.adapter.layout(), b, face, minU, minV, maxU, maxV));
-      for (var r : roads) protectedCells.addAll(CubeNetFeatureRasterizer.roadCells(this.model, this.adapter.layout(), r, face, minU, minV, maxU, maxV, this.worldScale()));
-      for (var a : areas) protectedCells.addAll(CubeNetFeatureRasterizer.roadAreaCells(this.model, this.adapter.layout(), a, face, minU, minV, maxU, maxV));
+      return this.prepareSiteInputs(face, features, buildings, roads, areas, waters);
+   }
+
+   com.yucareux.tellus.worldgen.site.CubeNetSiteRuntime.Inputs prepareSiteInputs(
+      CubeNetLayout.Face face,
+      List<com.yucareux.tellus.world.data.osm.OsmSiteFeature> features,
+      java.util.Collection<OsmBuildingFeature> buildings,
+      java.util.Collection<RoadFeature> roads,
+      java.util.Collection<RoadAreaFeature> areas,
+      java.util.Collection<com.yucareux.tellus.world.data.osm.OsmWaterFeature> waters
+   ) {
+      var settings = com.yucareux.tellus.worldgen.site.SitePlan.Settings.defaults();
+      int minU = Integer.MAX_VALUE, minV = Integer.MAX_VALUE, maxU = Integer.MIN_VALUE, maxV = Integer.MIN_VALUE;
+      for (var feature : features) for (int r = 0; r < feature.partCount(); r++) for (int i = 0; i < feature.pointCount(r); i++) {
+         var p = CubeNetFeatureProjector.project(this.model, this.adapter.layout(), feature.latAt(r, i), feature.lonAt(r, i)).orElseThrow();
+         if (p.face() != face.index()) throw new IllegalStateException("cross-face site protection needs a unified chart");
+         minU = Math.min(minU, (int)Math.floor(p.faceX())); maxU = Math.max(maxU, (int)Math.ceil(p.faceX()));
+         minV = Math.min(minV, (int)Math.floor(p.faceZ())); maxV = Math.max(maxV, (int)Math.ceil(p.faceZ()));
+      }
+      int pad = settings.transitionWidth() + 2;
+      minU = Math.max(0, minU - pad); minV = Math.max(0, minV - pad);
+      maxU = Math.min(this.adapter.layout().faceSize() - 1, maxU + pad);
+      maxV = Math.min(this.adapter.layout().faceSize() - 1, maxV + pad);
+      if (!features.isEmpty() && ((long)maxU - minU + 1) * ((long)maxV - minV + 1) > 4L * settings.maxArea())
+         throw new IllegalStateException("complete native site protection exceeds component budget");
+      java.util.Set<CubeNetFeatureRasterizer.FaceCell> protectedCells = new java.util.HashSet<>();
+      Map<OsmBuildingFeature, List<CubeNetFeatureRasterizer.FaceCell>> buildingCells = new java.util.LinkedHashMap<>();
+      Map<RoadFeature, List<CubeNetFeatureRasterizer.FaceCell>> normalRoadCells = new java.util.LinkedHashMap<>();
+      Map<RoadAreaFeature, List<CubeNetFeatureRasterizer.FaceCell>> areaCells = new java.util.LinkedHashMap<>();
+      if (!features.isEmpty()) {
+         for (var b : buildings) {
+            var cells = CubeNetFeatureRasterizer.buildingCells(this.model, this.adapter.layout(), b, face, minU, minV, maxU, maxV);
+            protectedCells.addAll(cells);
+            if (!cells.isEmpty()) buildingCells.put(b, cells);
+         }
+         for (var r : roads) {
+            var cells = CubeNetFeatureRasterizer.roadCells(this.model, this.adapter.layout(), r, face, minU, minV, maxU, maxV, this.worldScale());
+            protectedCells.addAll(cells);
+            if (r.mode() == RoadMode.NORMAL && !cells.isEmpty()) normalRoadCells.put(r, cells);
+         }
+         for (var a : areas) {
+            var cells = CubeNetFeatureRasterizer.roadAreaCells(this.model, this.adapter.layout(), a, face, minU, minV, maxU, maxV);
+            protectedCells.addAll(cells);
+            if (!cells.isEmpty()) areaCells.put(a, cells);
+         }
+      }
       Map<Long, SphereChunkSampler.Column> natural = new HashMap<>();
       com.yucareux.tellus.worldgen.site.SitePlan.Terrain terrain = (u, v) -> {
          int x = (int)Math.floor(u), z = (int)Math.floor(v);
@@ -1117,9 +1146,177 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
          for (var landmark : this.landmarks.placements()) if (landmark.insideBase(x,z,2)) return true;
          return false;
       };
-      // First native path protects existing decks/entries; it does not re-grade them.
-      return new com.yucareux.tellus.worldgen.site.CubeNetSiteRuntime.Inputs(terrain, protection, List.of());
+      List<com.yucareux.tellus.worldgen.site.SitePlan.Anchor> anchors = this.resolveSiteAutoAnchors(
+         face, features, settings, terrain, protection, buildingCells, normalRoadCells, areaCells, roads, buildings);
+      return new com.yucareux.tellus.worldgen.site.CubeNetSiteRuntime.Inputs(terrain, protection, anchors);
    }
+
+   private List<com.yucareux.tellus.worldgen.site.SitePlan.Anchor> resolveSiteAutoAnchors(
+      CubeNetLayout.Face face,
+      List<com.yucareux.tellus.world.data.osm.OsmSiteFeature> features,
+      com.yucareux.tellus.worldgen.site.SitePlan.Settings settings,
+      com.yucareux.tellus.worldgen.site.SitePlan.Terrain terrain,
+      com.yucareux.tellus.worldgen.site.SitePlan.Protection protection,
+      Map<OsmBuildingFeature, List<CubeNetFeatureRasterizer.FaceCell>> buildingCells,
+      Map<RoadFeature, List<CubeNetFeatureRasterizer.FaceCell>> normalRoadCells,
+      Map<RoadAreaFeature, List<CubeNetFeatureRasterizer.FaceCell>> areaCells,
+      java.util.Collection<RoadFeature> allRoads,
+      java.util.Collection<OsmBuildingFeature> allBuildings
+   ) {
+      if (features.isEmpty() || (buildingCells.isEmpty() && normalRoadCells.isEmpty() && areaCells.isEmpty())) {
+         return List.of();
+      }
+      boolean anyFlat = false;
+      for (var feature : features) {
+         if (com.yucareux.tellus.worldgen.site.SitePlan.shouldFlatten(feature.kind())) { anyFlat = true; break; }
+      }
+      if (!anyFlat) return List.of();
+      List<RoadFeature> sortedRoads = allRoads.stream()
+         .sorted(java.util.Comparator.comparingLong(RoadFeature::wayId)).toList();
+      List<OsmBuildingFeature> sortedBuildings = allBuildings.stream()
+         .sorted(java.util.Comparator.comparingLong(OsmBuildingFeature::featureId)).toList();
+      Map<OsmBuildingFeature, Optional<ResolvedBuildingThreshold>> buildingThresholds = new HashMap<>();
+      return com.yucareux.tellus.worldgen.site.SitePlan.resolveConnectedAutoAnchors(
+         features, this.model, this.adapter.layout(), face, terrain, protection, this.worldScale(), this.worldSeed, settings,
+         usableCells -> this.collectGroupAutoAnchorCandidates(
+            face, usableCells, terrain, buildingCells, normalRoadCells, areaCells,
+            sortedRoads, sortedBuildings, buildingThresholds));
+   }
+
+   private List<com.yucareux.tellus.worldgen.site.SitePlan.AutoAnchorCandidate> collectGroupAutoAnchorCandidates(
+      CubeNetLayout.Face face,
+      List<CubeNetFeatureRasterizer.FaceCell> usableCells,
+      com.yucareux.tellus.worldgen.site.SitePlan.Terrain terrain,
+      Map<OsmBuildingFeature, List<CubeNetFeatureRasterizer.FaceCell>> buildingCells,
+      Map<RoadFeature, List<CubeNetFeatureRasterizer.FaceCell>> normalRoadCells,
+      Map<RoadAreaFeature, List<CubeNetFeatureRasterizer.FaceCell>> areaCells,
+      List<RoadFeature> sortedRoads,
+      List<OsmBuildingFeature> sortedBuildings,
+      Map<OsmBuildingFeature, Optional<ResolvedBuildingThreshold>> buildingThresholds
+   ) {
+      java.util.Set<Long> usableSet = new java.util.HashSet<>(usableCells.size() * 2 + 1);
+      for (var cell : usableCells) usableSet.add(packFaceCell(cell.x(), cell.z()));
+      List<com.yucareux.tellus.worldgen.site.SitePlan.AutoAnchorCandidate> candidates = new ArrayList<>();
+      for (var rCells : normalRoadCells.values()) {
+         this.addRoadDeckAnchorCandidates(rCells, usableSet, terrain, 1, 1, candidates);
+      }
+      for (var aCells : areaCells.values()) {
+         this.addRoadDeckAnchorCandidates(aCells, usableSet, terrain, 0, 1, candidates);
+      }
+      for (var entry : buildingCells.entrySet()) {
+         List<CubeNetFeatureRasterizer.FaceCell> bCells = entry.getValue();
+         if (!hasAdjacentFaceCell(bCells, usableSet)) continue;
+         ResolvedBuildingThreshold threshold = buildingThresholds.computeIfAbsent(entry.getKey(),
+            building -> this.resolveBuildingThreshold(face, building, bCells, terrain, sortedRoads, sortedBuildings)).orElse(null);
+         if (threshold == null) continue;
+         for (var cell : bCells) {
+            boolean entrance = threshold.blueprint() != null && threshold.blueprint().isEntranceCell(cell.x(), cell.z());
+            int priority = entrance ? 0 : 2;
+            addAdjacentAutoCandidates(cell.x(), cell.z(), threshold.thresholdGroundY(), priority, usableSet, candidates);
+         }
+      }
+      return candidates;
+   }
+
+   private void addRoadDeckAnchorCandidates(
+      List<CubeNetFeatureRasterizer.FaceCell> cells,
+      java.util.Set<Long> usableSet,
+      com.yucareux.tellus.worldgen.site.SitePlan.Terrain terrain,
+      int deckOffset,
+      int priority,
+      List<com.yucareux.tellus.worldgen.site.SitePlan.AutoAnchorCandidate> out
+   ) {
+      for (var cell : cells) {
+         if (!hasAdjacentFaceCell(cell.x(), cell.z(), usableSet)) continue;
+         var sample = terrain.sample(cell.x() + 0.5, cell.z() + 0.5);
+         if (!sample.available() || sample.water()) continue;
+         addAdjacentAutoCandidates(cell.x(), cell.z(), sample.groundY() + deckOffset, priority, usableSet, out);
+      }
+   }
+
+   private Optional<ResolvedBuildingThreshold> resolveBuildingThreshold(
+      CubeNetLayout.Face face,
+      OsmBuildingFeature building,
+      List<CubeNetFeatureRasterizer.FaceCell> bCells,
+      com.yucareux.tellus.worldgen.site.SitePlan.Terrain terrain,
+      List<RoadFeature> sortedRoads,
+      List<OsmBuildingFeature> sortedBuildings
+   ) {
+      if (building.kind() == com.yucareux.tellus.world.data.osm.OsmBuildingKind.PART
+         && TellusBuildingProfiles.minHeightBlocks(building, this.worldScale()) > 0) {
+         return Optional.empty();
+      }
+      Integer rawGroundY = this.buildingNaturalGroundY(face, building, bCells, terrain);
+      if (rawGroundY == null) return Optional.empty();
+      BuildingProfile profile = TellusBuildingProfiles.resolveProfile(
+         building, this.worldScale(), null, this.nativeBuildingGrid());
+      BuildingHeightPlan heightPlan = BuildingHeightPlan.forBuilding(rawGroundY, building, profile, this.worldScale());
+      BuildingBlueprint blueprint = null;
+      if (this.nativeBuildingGrid()
+         && CubeNetBuildingPlan.needsNeighborhood(this.model, this.adapter.layout(), building, face, profile)) {
+         blueprint = CubeNetBuildingPlan.create(
+            this.model, this.adapter.layout(), "cube-net:" + building.featureId(), building, face, profile,
+            this.worldSeed, heightPlan.baseY(), heightPlan.floorY(), heightPlan.roofBaseY(), heightPlan.topY(),
+            sortedRoads, sortedBuildings).blueprint();
+      }
+      return Optional.of(new ResolvedBuildingThreshold(heightPlan.floorY() - 1, blueprint));
+   }
+
+   private Integer buildingNaturalGroundY(
+      CubeNetLayout.Face face,
+      OsmBuildingFeature building,
+      List<CubeNetFeatureRasterizer.FaceCell> bCells,
+      com.yucareux.tellus.worldgen.site.SitePlan.Terrain terrain
+   ) {
+      var centroid = CubeNetFeatureProjector.project(
+         this.model, this.adapter.layout(), building.centroidLat(), building.centroidLon()).orElse(null);
+      int faceSize = this.adapter.layout().faceSize();
+      if (centroid != null && centroid.face() == face.index()) {
+         int cx = (int)Math.floor(centroid.faceX());
+         int cz = (int)Math.floor(centroid.faceZ());
+         if (cx >= 0 && cz >= 0 && cx < faceSize && cz < faceSize) {
+            var sample = terrain.sample(cx + 0.5, cz + 0.5);
+            if (sample.available()) return sample.groundY();
+         }
+      }
+      List<Integer> ys = new ArrayList<>();
+      for (var cell : bCells) {
+         var sample = terrain.sample(cell.x() + 0.5, cell.z() + 0.5);
+         if (sample.available()) ys.add(sample.groundY());
+      }
+      if (ys.isEmpty()) return null;
+      ys.sort(Integer::compareTo);
+      return ys.get((ys.size() - 1) / 2);
+   }
+
+   private static boolean hasAdjacentFaceCell(List<CubeNetFeatureRasterizer.FaceCell> cells, java.util.Set<Long> usableSet) {
+      for (var cell : cells) {
+         if (hasAdjacentFaceCell(cell.x(), cell.z(), usableSet)) return true;
+      }
+      return false;
+   }
+
+   private static boolean hasAdjacentFaceCell(int x, int z, java.util.Set<Long> usableSet) {
+      return usableSet.contains(packFaceCell(x - 1, z))
+         || usableSet.contains(packFaceCell(x + 1, z))
+         || usableSet.contains(packFaceCell(x, z - 1))
+         || usableSet.contains(packFaceCell(x, z + 1));
+   }
+
+   private static void addAdjacentAutoCandidates(
+      int x, int z, int surfaceY, int priority, java.util.Set<Long> usableSet,
+      List<com.yucareux.tellus.worldgen.site.SitePlan.AutoAnchorCandidate> out
+   ) {
+      int[][] offsets = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+      for (int[] offset : offsets) {
+         int nx = x + offset[0], nz = z + offset[1];
+         if (usableSet.contains(packFaceCell(nx, nz))) {
+            out.add(new com.yucareux.tellus.worldgen.site.SitePlan.AutoAnchorCandidate(nx, nz, surfaceY, priority));
+         }
+      }
+   }
+
+   private record ResolvedBuildingThreshold(int thresholdGroundY, BuildingBlueprint blueprint) { }
 
    private SphereChunkSampler.Column effectiveSiteColumn(SphereChunkSampler.Column column) {
       var runtime = this.siteRuntime();
@@ -1191,7 +1388,8 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
       for(var cell:planned) {
          MinecraftVersionCompat.setBlockState(chunk,new BlockPos(cell.x(),cell.y(),cell.z()),siteMaterial(cell.material()));
          if(removeVegetation&&cell.hard()) {
-            int top=Math.min(this.maxY()-1,chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG,cell.x()&15,cell.z()&15));
+            int worldSurface = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, cell.x() & 15, cell.z() & 15);
+            int top = Math.min(this.maxY() - 1, Math.min(chunk.getMaxBuildHeight() - 1, Math.max(worldSurface, cell.y() + 48)));
             for(int y=cell.y()+1;y<=top;y++) {
                BlockPos pos=new BlockPos(cell.x(),y,cell.z());
                if(siteVegetation(chunk.getBlockState(pos))) MinecraftVersionCompat.setBlockState(chunk,pos,Blocks.AIR.defaultBlockState());
@@ -1213,9 +1411,90 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
       return runtime!=null&&runtime.regionForCell(face,u,v).excludesVegetation(u,v);
    }
 
+   private WorldGenLevel guardSiteVegetationLevel(WorldGenLevel level) {
+      var runtime = this.siteRuntime();
+      if (runtime == null) return level;
+      Map<SphereWorldModel.SphereChunkAddress, com.yucareux.tellus.worldgen.site.CubeNetSiteRuntime.Region> regions = new HashMap<>();
+      Map<CubeNetFeatureRasterizer.FaceCell, Integer> surfaceYs = new HashMap<>();
+      return (WorldGenLevel)java.lang.reflect.Proxy.newProxyInstance(
+         WorldGenLevel.class.getClassLoader(),
+         new Class<?>[]{WorldGenLevel.class},
+         (proxy, method, args) -> {
+            if ("setBlock".equals(method.getName()) && args != null && args.length >= 2
+               && args[0] instanceof BlockPos pos && args[1] instanceof BlockState state
+               && siteVegetation(state)
+               && this.isSiteVegetationBlockedAt(runtime, pos, regions, surfaceYs)) {
+               return false;
+            }
+            try {
+               return method.invoke(level, args);
+            } catch (java.lang.reflect.InvocationTargetException error) {
+               throw error.getCause();
+            }
+         });
+   }
+
+   private boolean isSiteVegetationBlockedAt(
+      com.yucareux.tellus.worldgen.site.CubeNetSiteRuntime runtime,
+      BlockPos pos,
+      Map<SphereWorldModel.SphereChunkAddress, com.yucareux.tellus.worldgen.site.CubeNetSiteRuntime.Region> regions,
+      Map<CubeNetFeatureRasterizer.FaceCell, Integer> surfaceYs
+   ) {
+      BlockAddress block = this.resolveBlock(pos.getX(), pos.getZ()).orElse(null);
+      if (block == null) return false;
+      int face = block.address().face();
+      int u = block.x();
+      int v = block.z();
+      var owner = new SphereWorldModel.SphereChunkAddress(face, Math.floorDiv(u, 16), Math.floorDiv(v, 16));
+      var region = regions.computeIfAbsent(owner, runtime::regionForChunk);
+      if (!region.excludesVegetation(u, v)) return false;
+      var cell = new CubeNetFeatureRasterizer.FaceCell(face, u, v);
+      int surfaceY = surfaceYs.computeIfAbsent(cell, ignored -> {
+         var natural = this.naturalSiteColumn(face, u, v);
+         return region.groundYAt(u, v, this.materializer.height(natural.data()));
+      });
+      return pos.getY() >= surfaceY;
+   }
+
+   private static final java.util.Set<net.minecraft.world.level.block.Block> SITE_VEGETATION_BLOCKS = java.util.Set.of(
+      Blocks.OAK_LOG, Blocks.SPRUCE_LOG, Blocks.BIRCH_LOG, Blocks.JUNGLE_LOG,
+      Blocks.ACACIA_LOG, Blocks.DARK_OAK_LOG, Blocks.MANGROVE_LOG, Blocks.CHERRY_LOG,
+      Blocks.CRIMSON_STEM, Blocks.WARPED_STEM,
+      Blocks.OAK_WOOD, Blocks.SPRUCE_WOOD, Blocks.BIRCH_WOOD, Blocks.JUNGLE_WOOD,
+      Blocks.ACACIA_WOOD, Blocks.DARK_OAK_WOOD, Blocks.MANGROVE_WOOD, Blocks.CHERRY_WOOD,
+      Blocks.CRIMSON_HYPHAE, Blocks.WARPED_HYPHAE,
+      Blocks.STRIPPED_OAK_LOG, Blocks.STRIPPED_SPRUCE_LOG, Blocks.STRIPPED_BIRCH_LOG, Blocks.STRIPPED_JUNGLE_LOG,
+      Blocks.STRIPPED_ACACIA_LOG, Blocks.STRIPPED_DARK_OAK_LOG, Blocks.STRIPPED_MANGROVE_LOG, Blocks.STRIPPED_CHERRY_LOG,
+      Blocks.STRIPPED_OAK_WOOD, Blocks.STRIPPED_SPRUCE_WOOD, Blocks.STRIPPED_BIRCH_WOOD, Blocks.STRIPPED_JUNGLE_WOOD,
+      Blocks.STRIPPED_ACACIA_WOOD, Blocks.STRIPPED_DARK_OAK_WOOD, Blocks.STRIPPED_MANGROVE_WOOD, Blocks.STRIPPED_CHERRY_WOOD,
+      Blocks.MOSS_CARPET, Blocks.BEE_NEST, Blocks.PUMPKIN, Blocks.MELON
+   );
+
    private static boolean siteVegetation(BlockState state) {
-      return state.is(net.minecraft.tags.BlockTags.LOGS)||state.is(net.minecraft.tags.BlockTags.LEAVES)
-         ||state.getBlock() instanceof net.minecraft.world.level.block.BushBlock;
+      if (state.isAir()) return false;
+      net.minecraft.world.level.block.Block block = state.getBlock();
+      return state.is(net.minecraft.tags.BlockTags.LOGS)
+         || state.is(net.minecraft.tags.BlockTags.LEAVES)
+         || state.is(net.minecraft.tags.BlockTags.FLOWERS)
+         || state.is(net.minecraft.tags.BlockTags.SAPLINGS)
+         || SITE_VEGETATION_BLOCKS.contains(block)
+         || block instanceof net.minecraft.world.level.block.LeavesBlock
+         || block instanceof net.minecraft.world.level.block.BushBlock
+         || block instanceof net.minecraft.world.level.block.VineBlock
+         || block instanceof net.minecraft.world.level.block.BambooStalkBlock
+         || block instanceof net.minecraft.world.level.block.BambooSaplingBlock
+         || block instanceof net.minecraft.world.level.block.SugarCaneBlock
+         || block instanceof net.minecraft.world.level.block.MossBlock
+         || block instanceof net.minecraft.world.level.block.HugeMushroomBlock
+         || block instanceof net.minecraft.world.level.block.CactusBlock
+         || block instanceof net.minecraft.world.level.block.MangroveRootsBlock
+         || block instanceof net.minecraft.world.level.block.HangingRootsBlock
+         || block instanceof net.minecraft.world.level.block.GrowingPlantBlock
+         || block instanceof net.minecraft.world.level.block.GlowLichenBlock
+         || block instanceof net.minecraft.world.level.block.BigDripleafBlock
+         || block instanceof net.minecraft.world.level.block.BigDripleafStemBlock
+         || block instanceof net.minecraft.world.level.block.SporeBlossomBlock
+         || block instanceof net.minecraft.world.level.block.CocoaBlock;
    }
 
    private record NativeSiteCell(int x,int z,int y,com.yucareux.tellus.worldgen.site.ArnisSiteLayout.Material material,
@@ -2021,7 +2300,7 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
        for (var stage : com.yucareux.tellus.worldgen.decision.TellusDecorationDecisionKernel.cube(canonical)) {
           switch (stage) {
              case VANILLA -> {
-                 super.applyBiomeDecoration(level, chunk, structures);
+                 super.applyBiomeDecoration(this.guardSiteVegetationLevel(level), chunk, structures);
                  this.placeCubeNetSiteDetails(chunk);
               }
              case AXOLOTLS -> this.spawnCubeNetAxolotls(level, chunk);
@@ -4077,6 +4356,17 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
       int maxCellZ = Math.floorDiv(maxFaceZ, cellSize) + 1;
       SphereChunkSampler.TerrainGrid grid = this.faces[face].terrainGrid(address);
       TellusCanopyHeightSource canopy = TellusWorldgenSources.canopyHeight();
+      var siteRuntime = this.siteRuntime();
+      Map<SphereWorldModel.SphereChunkAddress, com.yucareux.tellus.worldgen.site.CubeNetSiteRuntime.Region> siteRegions =
+         siteRuntime != null ? new HashMap<>() : null;
+      WorldGenLevel guardedTreeLevel = siteRuntime != null ? this.guardSiteVegetationLevel(level) : level;
+      java.util.function.BiPredicate<Integer, Integer> treeColumnGuard = siteRuntime == null ? null : (worldX, worldZ) -> {
+         BlockAddress block = this.resolveBlock(worldX, worldZ).orElse(null);
+         if (block == null) return true;
+         var owner = new SphereWorldModel.SphereChunkAddress(
+            block.address().face(), Math.floorDiv(block.x(), 16), Math.floorDiv(block.z(), 16));
+         return !siteRegions.computeIfAbsent(owner, siteRuntime::regionForChunk).excludesVegetation(block.x(), block.z());
+      };
       for (int cellX = minCellX; cellX <= maxCellX; cellX++) {
          for (int cellZ = minCellZ; cellZ <= maxCellZ; cellZ++) {
             TellusProceduralTreeGenerator.TreeAnchor anchor = CubeNetTravelTerrainRules.treeAnchor(
@@ -4092,7 +4382,7 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
             if (Math.floorDiv(worldX, 16) != chunk.getPos().x || Math.floorDiv(worldZ, 16) != chunk.getPos().z) continue;
             if (this.siteExcludesVegetation(face,faceX,faceZ)) continue;
              SphereChunkSampler.Column column = grid.column(Math.floorMod(faceX, 16), Math.floorMod(faceZ, 16));
-             if (this.siteRuntime() != null) column = this.effectiveSiteColumn(this.naturalSiteColumn(face,faceX,faceZ));
+             if (siteRuntime != null) column = this.effectiveSiteColumn(this.naturalSiteColumn(face,faceX,faceZ));
             SphereChunkSampler.SurfaceData surface = column.data();
             if (surface.coverClass() != MountainSurfaceRules.ESA_TREE_COVER
                || surface.waterAvailable() || !surface.elevationAvailable()) continue;
@@ -4112,10 +4402,14 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
             if (this.cubeNetCustomTrees) {
                TellusCanopyHeightSource.CanopySample sample = canopy.sampleCanopy(
                   column.point(), this.worldScale(), this.worldScale());
-               TellusProceduralTreeGenerator.place(level, ground, biome, sample, anchor.seed());
+               if (treeColumnGuard != null) {
+                  TellusProceduralTreeGenerator.place(level, ground, biome, sample, anchor.seed(), treeColumnGuard);
+               } else {
+                  TellusProceduralTreeGenerator.place(level, ground, biome, sample, anchor.seed());
+               }
             } else {
                RandomSource random = RandomSource.create(anchor.seed());
-               features.get(random.nextInt(features.size())).place(level, this, random, ground.above());
+               features.get(random.nextInt(features.size())).place(guardedTreeLevel, this, random, ground.above());
             }
          }
       }

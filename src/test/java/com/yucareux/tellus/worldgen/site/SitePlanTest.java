@@ -221,6 +221,31 @@ class SitePlanTest {
       assertThrows(IllegalArgumentException.class, () -> SitePlan.create(site, MODEL, CubeNetLayout.standard(256), FACE, FLAT, CLEAR, 1, 0));
    }
 
+   @Test void connectedAutoAnchorsAggregateWithoutConflictAndDropOutliers() {
+      assertTrue(SitePlan.shouldFlatten(OsmSiteFeature.Kind.PITCH));
+      assertFalse(SitePlan.shouldFlatten(OsmSiteFeature.Kind.PARK));
+      var pitchA = feature("pitch-a", OsmSiteFeature.Kind.PITCH, rect(0.25, 0.25, 24.25, 20.25));
+      var pitchB = feature("pitch-b", OsmSiteFeature.Kind.PARKING, rect(16.25, 0.25, 40.25, 20.25));
+      List<SitePlan.Anchor> anchors = SitePlan.resolveConnectedAutoAnchors(
+         List.of(pitchA, pitchB), MODEL, LAYOUT, FACE, FLAT, CLEAR, 1.0, 17L, SitePlan.Settings.defaults(),
+         usableCells -> List.of(
+            new SitePlan.AutoAnchorCandidate(X + 2, Z + 2, 102, 1),
+            new SitePlan.AutoAnchorCandidate(X + 18, Z + 2, 104, 1),
+            new SitePlan.AutoAnchorCandidate(X + 35, Z + 2, 102, 1)));
+      assertEquals(1, anchors.size(), "connected flatten group must emit one canonical anchor");
+      assertEquals(102, anchors.get(0).surfaceY());
+      var overlay = CubeNetSiteOverlay.plan(List.of(pitchA, pitchB), MODEL, LAYOUT, FACE, FLAT, CLEAR, 1.0, 17L,
+         SitePlan.Settings.defaults(), anchors);
+      assertEquals(102, overlay.planFor(pitchA).platformY());
+      assertEquals(102, overlay.planFor(pitchB).platformY());
+      assertEquals(SitePlan.Fallback.NONE, overlay.planFor(pitchA).fallback());
+
+      List<SitePlan.Anchor> extremeDropped = SitePlan.resolveConnectedAutoAnchors(
+         List.of(pitchA), MODEL, LAYOUT, FACE, FLAT, CLEAR, 1.0, 17L, SitePlan.Settings.defaults(),
+         usableCells -> List.of(new SitePlan.AutoAnchorCandidate(X + 2, Z + 2, 140, 1)));
+      assertTrue(extremeDropped.isEmpty(), "out-of-cut-fill outlier must be dropped rather than causing CUT_FILL_LIMIT");
+   }
+
    static OsmSiteFeature withMetadata(OsmSiteFeature base, OsmSiteFeature.AreaEvidence evidence, Map<String,String> tags) {
       double[][] lons = new double[base.partCount()][], lats = new double[base.partCount()][];
       for (int r=0; r<base.partCount(); r++) {
