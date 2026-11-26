@@ -34,6 +34,11 @@ class CubeNetLodSurfaceTest {
       return new CubeNetChunkGenerator(new FixedBiomeSource(plains), 1000, 64, 0, 256, sampler, 7);
    }
 
+   @Test void terrainOnlyDirectLodStaysIsolatedEvenWithoutRoadsAndBuildings() {
+      var generator = generator((point, resolution) -> new SphereChunkSampler.SurfaceData(0, 30));
+      assertFalse(generator.directLodFeatureSafe());
+   }
+
    @Test void seamColumnsExistOnlyWithinTheConfiguredNativeApron() {
       var generator = generator((point, resolution) -> new SphereChunkSampler.SurfaceData(
          Math.floor(point.latitude() + 90) * 1000.0, 30));

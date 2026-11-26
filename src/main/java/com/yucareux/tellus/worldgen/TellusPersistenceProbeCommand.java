@@ -249,6 +249,21 @@ public final class TellusPersistenceProbeCommand {
                 ChunkAccess generated = ChunkBenchmarkVersionCompat.requestFullChunk(level.getChunkSource(), x, z);
                 if (generated == null) throw new IllegalStateException("native generation returned no FULL chunk");
                 result.addProperty("generationNanos", System.nanoTime() - started);
+                if (Boolean.getBoolean("tellus.persistence.probe.waterDiagnostics")
+                    && level.getChunkSource().getGenerator() instanceof CubeNetChunkGenerator generator) {
+                    WaterSurfaceResolver resolver = TellusWorldgenSources.cubeNetWaterResolver(
+                       generator.model().config().worldScale(), generator.getSeaLevel());
+                    int nativeX = Integer.parseInt(System.getProperty("tellus.persistence.probe.waterX"));
+                    int nativeZ = Integer.parseInt(System.getProperty("tellus.persistence.probe.waterZ"));
+                    var facePoint = generator.adapter().layout().fromPlanar(
+                       new com.yucareux.tellus.worldgen.global.CubeNetLayout.PlanarPoint(nativeX + 0.5, nativeZ + 0.5));
+                    var geo = generator.model().exactSurfacePoint(facePoint.face().index(), facePoint.u(), facePoint.v());
+                    double scale = generator.model().config().worldScale();
+                    result.add("waterDiagnosticGeo", JSON.toJsonTree(geo));
+                    result.add("waterDiagnostics", JSON.toJsonTree(resolver.diagnosticInlandColumns(
+                       (int)Math.floor(EarthProjection.longitudeToBlockX(geo.longitude(), scale)),
+                       (int)Math.floor(EarthProjection.latToBlockZ(geo.latitude(), scale)))));
+                }
                 if (Boolean.getBoolean("tellus.persistence.probe.structureMixins")) {
                     result.add("monumentNativeMixin", TellusNativeStructureMixinProbe.verify(level));
                     result.addProperty("worldGenerateStructures", source.getServer().getWorldData().worldGenOptions().generateStructures());

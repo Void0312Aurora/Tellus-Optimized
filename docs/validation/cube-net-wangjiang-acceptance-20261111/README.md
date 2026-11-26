@@ -1,74 +1,108 @@
-# Wangjiang 1:1 Acceptance Closeout — 2026-11-11
+# Wangjiang acceptance and regeneration — 2026-11-12
 
-## Scope
+## Current status: old delivery retired, fresh regeneration active
 
-- Minecraft 1.20.1 / Fabric Loader 0.16.14 / Java 17.
-- Tellus delivery commit: `b3314694e98143c102f2e8cd9be3d139920d1598` on `origin/feat/cube-net-parity`.
-- Map: Sichuan University Wangjiang Campus, WGS84 `30.6335392, 104.0815556`, radius 10 km, `world_scale=1`.
-- Target save: `/home/void0312/Workshop/output/tellus-wangjiang-20261110/fullscale-delivery/saves/Wangjiang-Chengdu-10km-1to1`.
+The user explicitly requested deletion of the problematic old map and client and regeneration of both. The old production save, acceptance/guard clients, shard/intermediate worlds and delivery ZIPs were stopped and deleted. The earlier preservation constraint has been superseded. Repaired source, the reusable raw input cache and small diagnostic evidence remain. Paths in the historical snapshot below may now refer to intentionally removed world/runtime artifacts; they are not current deliverables.
 
-## Completed
+The new run is [tellus-wangjiang-regen-20261112](/home/void0312/Workshop/output/tellus-wangjiang-regen-20261112/README.md), using fixed seed `-1019275894061980632`, `minY=0,height=1280`, the repaired Tellus MC1.20.1 jar SHA256 `2c45e803725435013b1c6dfd149a3a78787cd7bc26a6e0633a3d302bf4b2a648`, and a fresh DH runtime/database. Native pilot coverage passed1207/1207FULL, maximum surfaceY1126, with zero near-ceiling or ceiling columns. The exact old water discrepancy is now546/546 with air atY624. The rebuilt DH conversion-future cleanup and queue-limit tests passed14/14; the installed MC1.20.1 jar SHA256 is `277a97a442b361eb178907029abf723b48690733a5496b1249e02e6dc0e744cd`.
 
-1. Reproduced the production client with Tellus 0.8.5, Sodium 0.5.13, Iris 1.7.6, Indium 1.0.36 and DH 3.3.1-tellus.1.
-2. Confirmed the client enters `tellus:earth_cube_net` and starts the integrated server.
-3. Confirmed Sodium native Cube-Net staging and DH OpenGL rendering initialize together.
-4. Confirmed Tellus registers the DH Cube-Net generator with `path=direct seamAware=true`.
-5. Confirmed the Cube-Net unfold bridge publishes a `POS_Z` chart to DH.
-6. Confirmed the delivery datapack command `/function wangjiang:home` works in the command-enabled acceptance copy.
-7. The production delivery save was left unchanged. The acceptance client is currently left open in the DH `chunk` path for inspection; the runtime-only `JvmArgs` change is outside the delivery repository.
+The first measured client observation completed900seconds with45samples: maximum heap2.3947GiB, generation queue4096→2640 and no generation error. It used DH2threads/radius32, vanilla render6, valid simulationdistance5 and16GiB maxheap. New native generation still produced server late-tick warnings; this is bounded-memory/queue-progress evidence, not a smooth full-map acceptance claim. The lead-controlled supervisor continues a10-minute bounded movement check, then saves/closes the client before starting six native generation shards and independent final QA. Live stage and final reports are linked from the new README. Full canonical-map and reopened-client acceptance remain pending until those stages finish.
 
-## Evidence
+## Historical snapshot retained for source of repairs
 
-- Client log: `/home/void0312/Workshop/output/tellus-wangjiang-20261110/client-runtime/logs/latest.log` (current chunk run)
-  - `Sodium native Cube-net staging enabled for sodium-0.5.13+mc1.20.1`
-  - `Tellus DH LOD setup ... path=chunk`
-  - `Registered Tellus Cube-Net DH LOD generator path=chunk seamAware=false`
-  - `TellusAcceptance ... logged in ... tellus:earth_cube_net`
-  - `Cube-net far-view unfold published face=POS_Z ...`
-- Direct-path log evidence is retained in the prior compressed runtime log; the paired direct screenshot is [`reopened-world.png`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/startup-acceptance-20261111/reopened-world.png).
-- F3 runtime evidence: `/home/void0312/Workshop/output/tellus-wangjiang-20261110/startup-acceptance-20261111/diagnostic-f3.png`
-- Home-command evidence: `/home/void0312/Workshop/output/tellus-wangjiang-20261110/startup-acceptance-20261111/home-after-command.png`
-- Saved native top-down evidence: `/home/void0312/Workshop/output/tellus-wangjiang-20261110/fullscale-delivery/fullscale-saved-blocks.png`
-- Command permission audit: `/home/void0312/Workshop/output/tellus-wangjiang-20261110/startup-acceptance-20261111/commands-fix.json`
+The remainder records the pre-deletion investigation and its evidence boundaries. Statements about a live production PID, preserved production map, existing runtime or old1024 profile describe that earlier snapshot.
 
-## Current visual diagnosis
+## Scope and acceptance
 
-A same-save A/B run now separates the render paths:
+Map: Sichuan University Wangjiang Campus, WGS84 `30.6335392, 104.0815556`, radius 10 km, `world_scale=1`, dimension `tellus:earth_cube_net`.
 
-- With `JvmArgs="-Dtellus.dhCubeNetSeamLod=true"`, the log reports `path=direct seamAware=true`; [`reopened-world.png`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/startup-acceptance-20261111/reopened-world.png) shows broad gray areas with only sparse buildings.
-- With the flag removed, the log reports `path=chunk seamAware=false`; [`chunk-path-f3.png`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/startup-acceptance-20261111/chunk-path-f3.png) shows the same world position with dense buildings, trees and structures spread across the view.
+Production baseline: delivery commit `b3314694e98143c102f2e8cd9be3d139920d1598`, Tellus 0.8.5, Minecraft 1.20.1, Fabric Loader 0.16.14, Java 17, Sodium 0.5.13, Iris 1.7.6, Indium 1.0.36 and DH 3.3.1-tellus.1. The original acceptance client is kept open in the DH chunk path. Candidate changes are in the acceptance worktree; they have not been installed into this running client or written into the production save.
 
-The cause is now narrowed to the Cube-Net direct LOD path, not the saved Anvil coverage:
+**Overall delivery status remains `NEEDS_REVIEW_HEIGHT_BOUNDARY`.** The exact 78-block water edge is fixed and verified through native generation. Building floor and per-column roof repairs have native evidence. Cube-Net direct DH LOD is isolated until it carries native features. Full 10 km regeneration and taller-profile acceptance remain open.
 
-1. `CubeNetLodGenerator` calls only `CubeNetChunkGenerator.sampleLodColumn` and writes sampled terrain layers to DH.
-2. `sampleLodColumn` uses `materializer.plan(...).lodLayers(...)`; coarse cells use one representative terrain point.
-3. The existing `sampleFeatures` method is not called by direct LOD, so direct LOD does not carry native roads, buildings or trees.
-4. The native road mapper intentionally uses gray concrete, smooth stone, gravel, dirt path, cobblestone and stone bricks; a gray road-like surface in chunk mode is therefore not by itself proof of a terrain error.
-5. Direct LOD also supplies a fixed plains biome wrapper, so vegetation/grass tint can differ from native columns.
+## DH feature loss: isolated
 
-The operational workaround is to leave the Cube-Net direct flag unset. DH then uses `TellusChunkLodGenerator`, which returns `VANILLA_CHUNKS` from `level.getChunk(...)`; this preserves native feature placement while DH still provides far rendering. The current acceptance instance is left in that chunk mode.
+The earlier same-save A/B run established:
 
-The water-platform cause is narrowed further in source. `CubeNetInlandWaterResolver.sample` writes the resolver's `terrainSurface` and `waterSurface` back into `SurfaceData`; `SphereTerrainMaterializer` then fills solids up to that terrain surface and water up to the water surface. In `InlandHydrologyPlanner.Lake.sample`, an inside-polygon wet cell returns `terrain = level - depth` and `water = level`, while an outside cell only spreads for a one-block-below-level fringe. Therefore the 78-block edge is an OSM water-polygon/DEM-continuity mismatch: the high cell is treated as the same inland lake and receives a resolved lake bed near `Y=621`, while the adjacent dry cell keeps DEM `Y≈546`. It is not the shoreline bank ramp, the 12-block lake-cut rejection, or DH rendering. The fix requires validating/correcting the water geometry or its DEM containment for this region, followed by world regeneration; the existing delivery save remains an evidence artifact.
+- Direct LOD: [`reopened-world.png`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/startup-acceptance-20261111/reopened-world.png) shows sparse buildings and broad gray regions; its log reports `path=direct seamAware=true`.
+- Chunk LOD: [`chunk-path-f3.png`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/startup-acceptance-20261111/chunk-path-f3.png) shows dense buildings, trees and structures at the same location; the log reports `path=chunk seamAware=false`.
+- Direct LOD calls `sampleLodColumn`/`lodLayers`, not native decoration or `sampleFeatures`, and uses a plains biome wrapper. Its missing roads/buildings/trees and different tint are therefore expected from that implementation.
 
-The same save also contains complete building bodies. The highest sampled building spans `Y=559..673` with 384 façade columns and glass/quartz/polished-andesite profiles; a low-building sample contains its foundation, repeated floor slabs and stone-brick roof. Compact detail: [`native-wall-foundation-detail.json`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/visual-diagnosis-20261112/native-wall-foundation-detail.json). Thus low buildings are not generally truncated in storage. Cube-Net's native building writer does, however, use one centroid `groundY` for every footprint cell and writes a uniform relative `heightBlocks`; it also ignores `minHeightBlocks`. This can create level platforms/walls and loses Earth's per-column floor/roof contact behavior. The vertical profile still ends at `maxY=1023`, with 683 sampled columns at the ceiling, so high-rise acceptance remains blocked until a taller-profile regeneration is checked.
+The candidate gates direct LOD on request, generation gate, Cube-Net surface, and feature capability. `CubeNetChunkGenerator.directLodFeatureSafe()` now returns **false in both versions**, including configurations without roads/buildings, because trees and other decoration still lack parity. A direct request falls back to `TellusChunkLodGenerator`/`VANILLA_CHUNKS`. Tests cover the capability gate and an actual MC1.20.1 generator with roads/buildings disabled. This isolates the defective path; it does not implement direct-path feature rendering.
 
-## Known generation defect / acceptance blocker
+The production acceptance client remains on the existing chunk workaround. Client runtime evidence is retained in [`latest.log`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/client-runtime/logs/latest.log), including Sodium native staging, DH chunk registration, successful Cube-Net login, and the published `POS_Z` unfold chart. Earlier home-command evidence is [`home-after-command.png`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/startup-acceptance-20261111/home-after-command.png).
 
-`fullscale-delivery/reports/height-boundary-review.json` and `surface-summary.json` report:
+## Water: exact boundary repaired
 
-- profile `minY=0`, `height=1024`, `maxY=1023`;
-- 3,455 columns within 16 blocks of the ceiling;
-- 683 columns exactly at `Y=1023`;
-- sampled building-material tops reaching `Y=1023`.
+The original adjacent columns are `(3619521,-11588686)` and `(3619521,-11588685)`, both inside chunk `(226220,-724293)`. Their original top heights were water `624` and gravel `546`: a **78-block** discontinuity. This is not a 64-region seam.
 
-This is a confirmed vertical-clipping risk for high-rise buildings. The 10 km package is therefore `NEEDS_REVIEW_HEIGHT_BOUNDARY`, not final visual acceptance. The prescribed follow-up is a taller profile (for example height 2048 or the project's intended global profile), followed by regeneration and the same coverage/visual checks.
+The decisive cause is **vertical scale mismatch**. Cube-Net terrain uses physical elevation divided by world scale. Its shared Earth-grid water resolver previously inherited planar `automatic_height_scaling=true`, multiplying elevation by the Mercator latitude correction (~1.162 at Wangjiang). Roughly 482 m became ~560 blocks above sea level for water while dry terrain retained 482 blocks. Sea level 64 then produced 624 versus 546. Cube-Net water settings now disable automatic/experimental planar height scaling and explicitly use unit terrestrial/oceanic height scales. Earth planar settings retain their existing behavior. Tests check the same physical elevation at latitudes 0°, Wangjiang, and 60°.
 
-## Remaining items
+The planner diagnostics classify this exact water cell as **river=true**. The earlier lake guard correctly exempted it, so passing lake fixtures did not demonstrate repair of this edge. Both the old region guard run and the first shared-planner run retained 624/546. Those intermediate results remain recorded; their generation PASS markers establish native generation/persistence only.
 
-- Review Cube-Net inland-water/shoreline inputs for the native 78-block platform edge; this is separate from the DH direct LOD defect.
-- Compare Cube-Net building placement with Earth's per-column base/floor/roof handling before accepting visual parity; the current Cube path uses centroid groundY and a uniform relative height.
-- Clear DH cache and repeat the approach test if a stale LOD cache needs separate exclusion.
-- Regenerate or validate with a taller vertical profile before accepting high-rise structures.
-- M11 bidirectional walking/sprinting zero-hold evidence, GeoTP, shader-on and full edge matrix remain open.
+Final real-world native results:
 
-The DH direct/chunk A/B comparison is complete. The current runtime workaround is the documented default chunk path: DH remains present for far rendering, while Tellus supplies native chunks containing roads/buildings/features. No delivery save or source world was modified by the A/B run.
+| Native X,Z | Production top | Final candidate top | Material | Old Y=624 |
+| --- | ---: | ---: | --- | --- |
+| 3619521,-11588686 | 624 | 546 | water; Y=543..546 | air |
+| 3619521,-11588685 | 546 | 546 | gravel; no water | air |
+
+**Measured top delta: 78 → 0.** Evidence: [`native-water-scale-final-columns.json`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/visual-diagnosis-20261112/native-water-scale-final-columns.json). Final generation report: [`water generate.json`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/native-generation-water-scale-final-20261112/tellus/persistence/8a7e3d0e-2f13-4f3e-9f8a-7b5e80af77a1-generate.json), including actual planner/DEM diagnostics and full native stages.
+
+The independent artificial-lake guard now lives in shared `InlandHydrologyPlanner.Lake.sample`, before sealing/materialized regions/coarse footprints. It requires a known low raw-DEM dry bank outside mapped water and connectivity through the same lake's low wet component. Closed deep basins remain water; rivers/falling water and unknown/sea cells are exempt. Traversal uses world coordinates and four neighbors, with no region boundary or recursive planner sampling. Each search inspects at most 4096 cells, caches at most 16384 per lake, and caches only the queried start result; budget exhaustion preserves water. This is bounded protection, not a proof over arbitrarily large components. Cross-version tests cover query order, positive/negative region boundaries, the old 17-cell chain, real closed basins, coarse footprints, unknown DEM/masks, and bounded work.
+
+## Buildings: floor contact and stepped roof repaired
+
+Original saved block evidence establishes complete low/high building bodies, foundations, slabs and façades: [`native-wall-foundation-detail.json`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/visual-diagnosis-20261112/native-wall-foundation-detail.json). The candidate now shares `BuildingHeightPlan` across versions:
+
+- `floorY = baseY + minHeightBlocks + 1`; the ground-contact foundation ends at `floorY-1`.
+- The bottom slab is emitted even when interiors are disabled.
+- Positive-min-height parts preserve their intentional elevated interval without a ground foundation.
+- `topY` is an upper bound. Each native/apron column stops at its actual blueprint roof/step height; trim, equipment and roof details use that column height. Only flat roof variants receive parapets.
+
+Final native regeneration of chunk `(226305,-724253)` used the real copied high-rise slice and settled building/road details. All four native stages completed without failures and saved FULL NBT matches the materialized chunk. Evidence: [`building generate.json`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/native-generation-building-final-20261112/tellus/persistence/ef14f4b2-2a52-4c32-94b2-68fd95ff4410-generate.json) and [`native-building-final-columns.json`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/visual-diagnosis-20261112/native-building-final-columns.json).
+
+Four measured column tops change `671,671,671,672` → `569,652,664,570`; the former solid outer façade to Y=671 now ends at Y=569, exposing the intended setbacks. Ground-contact floor material moves from Y=559 to Y=560, above foundation Y=559. The final building block/biome/NBT digests match the earlier post-repair run, confirming the subsequent water scale repair did not alter this sample.
+
+Remaining building limits: Cube-Net foundation sampling still uses its centroid rather than Earth's 4×4 median/parent-footprint sampler; large sloped footprints may still have platforms or overcut. Overlapping elevated/ground-contact parts can remain order-sensitive, and apron mirroring depends on owner availability. The tests cover elevated floor semantics and roof geometry; arbitrary sloped and overlapping parts have not received full native/visual parity acceptance.
+
+## Verification and evidence boundary
+
+Final targeted cross-version run: `BUILD SUCCESSFUL`.
+
+| Target | Tests executed successfully | Skipped | Failures/errors |
+| --- | ---: | ---: | ---: |
+| MC1.20.1 | 86 | 1 | 0 |
+| MC1.21.1 | 75 | 1 | 0 |
+
+Each skip is the independent parallel-compute fixture whose pool is disabled in this test configuration. Suites cover water resolver, inland hydrology artifacts/regressions, building height/geometry/material floor, DH compatibility, Cube-Net LOD surface, and worldgen source settings. Exact XML hashes and counts: [`final-targeted-tests.json`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/visual-diagnosis-20261112/final-targeted-tests.json). Static acceptance: **12/12**. Python parity/travel tools: **13 passed, 4 subtests passed**. `git diff --check` passes.
+
+Native probes use MC1.20.1/Fabric Loader 0.16.10/Java17 through Gradle, not the production graphics stack. Both targets were absent on disk before demand load in separate disposable copied worlds; both use `CubeNetChunkGenerator`, `syntheticSampler=false`, native BIOMES/TERRAIN/CARVERS/DECORATION, `minecraft:full`, and `generatedDiskMatchesMaterialized=true`. Target-record removal occurred only in those disposable copies. These reports prove generation, persistence and the measured block corrections. They do not substitute for shader-on, traversal, multiplayer or full-map visual acceptance. Candidate installable jar hashes, source hashes, native report hashes and production integrity are recorded in [`final-repair-manifest.json`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/visual-diagnosis-20261112/final-repair-manifest.json).
+
+## Terrain relief verification — 2026-11-12
+
+The concern that ordinary terrain is nearly constant was checked against the saved ground and the generation-time DEM cache. This is a read-only finite survey, not a continuous proof: 7,027 samples were mapped through the delivered Cube-Net geometry, including 5,025 points on a 250 m grid over the 10 km disk and two 2 km center transects at 2 m spacing. All 1,377 observed cache/world files remained stable and there were no decode errors.
+
+The 10 km disk DEM sample range is **469.1–540.1 m**, with 90% of samples in **482.6–516.5 m**. Exposed natural-ground samples in the saved world span `Y=541..605`; 1,181 of 1,183 (`99.83%`) equal the source conversion `Y=64+ceil(DEM_m)` exactly. The two outliers are moss surfaces at +11/+5 blocks and are retained for review. The centre 2 km east-west and south-north profiles have about **20.0 m** and **18.6 m** relief. At 2 m spacing, adjacent converted DEM heights remain equal for 89.8% and 80.5% of profile steps; the longest same-height runs are about 98 m and 86 m. Thus the flat local appearance is real and expected from Chengdu’s plain, 30 m-class DEM detail, and one-metre block quantization; it is not evidence of an all-area constant-height bug.
+
+The complete higher-resolution cache paths for this area are mostly `.missing`; the survey actually fell back to z12 for all 7,027 points, with roughly 16.4 m tile-pixel spacing at this latitude. The current source therefore cannot represent every small ditch, curb or shallow slope. Native Cube-Net still samples each block independently; local modifications are limited to water beds, shoreline ramps and building footprints. The source-level caveat and all measurements are documented in [`terrain-relief-20261112/README.md`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/terrain-relief-20261112/README.md), with the visual diagnostic [`relief-evidence.png`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/terrain-relief-20261112/relief-evidence.png) and machine-readable [`summary.json`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/terrain-relief-20261112/summary.json). This check does not change the existing `NEEDS_REVIEW_HEIGHT_BOUNDARY` status.
+
+## Loading scope and stability review — 2026-11-12
+
+The direct-path feature omission is isolated: the current client log confirms `generatorMode=FEATURES path=chunk` and successful Cube-Net chunk registration. The candidate source forces `directLodFeatureSafe=false` in both versions, so the terrain-only direct path cannot be selected. The chunk adapter returns `VANILLA_CHUNKS` and calls `level.getChunk(...)`, allowing DH requests outside the player’s immediate chunk radius to use native generated chunks containing buildings, roads and trees. The same-position chunk screenshot shows dense structures beyond the player’s immediate surroundings.
+
+This does **not** yet establish stable long-distance loading. The existing client log later records `OutOfMemoryError: Java heap space` at 11:35:08, after repeated server tick delays. At review time PID 51051 was still present with a 16 GiB maximum heap and about 13.5 GiB used, while the window was paused and DH still showed active world-generation/import work. The full Anvil coverage report proves 1,360,402/1,360,402 target chunks are FULL, but explicitly excludes semantic and visual acceptance. Therefore the precise answer is: **the nearby-only feature-path cause is fixed/isolated, but the end-to-end far-building loading problem is not accepted as fully solved because DH queue throughput, chunk release and heap stability still need an isolated-client route test.** Evidence and next-test requirements are in [`loading-status-20261112/README.md`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/loading-status-20261112/README.md).
+
+Production save: [`Wangjiang-Chengdu-10km-1to1`](/home/void0312/Workshop/output/tellus-wangjiang-20261110/fullscale-delivery/saves/Wangjiang-Chengdu-10km-1to1). Final checked hashes match the pre-probe baseline:
+
+- `level.dat`: `24cd536ab3af47d0927bba00f94da78ffea5946c5adcddd304fd7137375df3f5`
+- `r.7069.-22635.mca`: `6ff01eed83809a80d88b2fded109082a72ef7b7e070a970d89d5c7612`
+- `r.7070.-22633.mca`: `f947e34bf871b9214439057a5c6b46777dad8d578842a959862145a482cead28`
+
+The original acceptance Java client PID 51051 remains alive. Existing saved terrain and existing DH caches retain their original contents; installing a future candidate alone does not rewrite previously generated chunks.
+
+## Remaining acceptance blockers
+
+The existing delivery reports retain the confirmed vertical clipping risk: `minY=0,height=1024,maxY=1023`, 3455 columns within 16 blocks of the ceiling, and 683 exactly at Y=1023, including building material. A taller profile followed by regeneration and coverage/visual verification is required before high-rise/full-map acceptance. The production save remains preserved as the baseline artifact.
+
+M11 bidirectional walking/sprinting zero-hold evidence, GeoTP, shader-on and the full edge/multiplayer matrix remain open. No new production client visual pass is claimed. The next full-map pass should also check large sloped foundations, elevated/overlapping parts, and renewed DH cache/approach behavior.

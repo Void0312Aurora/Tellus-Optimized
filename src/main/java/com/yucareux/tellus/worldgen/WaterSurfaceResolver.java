@@ -262,7 +262,7 @@ public final class WaterSurfaceResolver implements TellusCacheHandle {
          Math.max(this.riverLakeBlendDistance, 32), new HydrologyTerrainSampler(), this::sampleHydrologyOutlet, this::allowsInlandHydrology,
          (meters, z) -> TerrainHeightTransform.scaledElevationBlocks(meters, z,
             settings.effectiveVerticalWorldScale(), settings.effectiveTerrestrialHeightScale(), settings.effectiveOceanicHeightScale(),
-            settings.experimentalIncreaseHeight(), settings.automaticHeightScaling()));
+            settings.experimentalIncreaseHeight(), settings.automaticHeightScaling()), LAKE_MAX_TERRAIN_CUT);
       TellusCacheRegistry.register(this);
    }
 
@@ -993,6 +993,20 @@ public final class WaterSurfaceResolver implements TellusCacheHandle {
       return pack(regionX, regionZ) ^ this.regionSalt ^ Long.rotateLeft(generation * -7046029254386353131L, 23);
    }
 
+   java.util.List<java.util.Map<String, Object>> diagnosticInlandColumns(int x, int z) {
+      java.util.List<java.util.Map<String, Object>> columns = new java.util.ArrayList<>();
+      for (int[] offset : new int[][]{{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+         int wx = x + offset[0], wz = z + offset[1];
+         int raw = this.sampleSurface(wx, wz, false, this.settings.worldScale()).height();
+         columns.add(java.util.Map.of("x", wx, "z", wz, "raw", raw,
+            "hydrologyDem", this.sampleHydrologyElevation(wx, wz),
+            "inlandAllowed", this.allowsInlandHydrology(wx, wz),
+            "planned", this.inlandHydrology.sample(wx, wz, raw),
+            "resolved", this.resolveColumnData(wx, wz, ESA_WATER)));
+      }
+      return columns;
+   }
+
    private InlandHydrologyPlanner.Elevation sampleHydrologyElevation(int x, int z) {
       return this.sampleHydrologyElevation(x, z, this.settings.worldScale());
    }
@@ -1152,6 +1166,8 @@ public final class WaterSurfaceResolver implements TellusCacheHandle {
       byte[] flags = new byte[area];
       boolean[] protection = new boolean[area], banks = new boolean[area];
       WaterRegionData result = new WaterRegionData(minX, minZ, terrain, water, flags, raw, protection, banks);
+      // The shared planner owns the canonical raw-DEM lake footprint, including
+      // its platform guard; region materialization must not filter it again.
       for (int z = 0; z < REGION_SIZE; z++) for (int x = 0; x < REGION_SIZE; x++) {
          int index = z * REGION_SIZE + x, wx = minX + x, wz = minZ + z;
          boolean band = coast.band()[index];
@@ -2449,6 +2465,17 @@ public final class WaterSurfaceResolver implements TellusCacheHandle {
 
    private long stableLakeSurfaceKey(long waterBodyKey) {
       return waterBodyKey ^ this.regionSalt ^ -4417276706812531889L;
+   }
+
+   static boolean shouldRejectLakePlatformCell(int waterSurface, int minimumAdjacentLandSurface, int maxTerrainCut) {
+      return shouldRejectLakePlatformCell(waterSurface, minimumAdjacentLandSurface, maxTerrainCut, false, false);
+   }
+
+   static boolean shouldRejectLakePlatformCell(
+      int waterSurface, int minimumAdjacentLandSurface, int maxTerrainCut, boolean river, boolean falling
+   ) {
+      return !river && !falling && minimumAdjacentLandSurface != Integer.MAX_VALUE
+         && waterSurface - minimumAdjacentLandSurface > maxTerrainCut;
    }
 
    static boolean shouldRejectLakeWaterCell(int rawSurface, int waterSurface, int maxTerrainCut) {

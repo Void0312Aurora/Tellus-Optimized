@@ -18,4 +18,20 @@ class DistantHorizonsCubeNetCompatibilityTest {
          "com.yucareux.tellus.worldgen.CubeNetChunkGenerator$Proxy"
       ));
    }
+
+   @Test
+   void defaultsToFeatureCompleteChunkPath() {
+      // The direct path is never selected implicitly: Cube-Net feature data is
+      // emitted by vanilla chunks, not by the terrain-only DH data-point API.
+      assertFalse(DistantHorizonsGeneratorSupport.shouldUseCubeNetDirectLod(false, true, true, true));
+   }
+
+   @Test
+   void directPathRequiresExplicitOptInAndAllCapabilities() {
+      assertTrue(DistantHorizonsGeneratorSupport.shouldUseCubeNetDirectLod(true, true, true, true));
+      assertFalse(DistantHorizonsGeneratorSupport.shouldUseCubeNetDirectLod(true, false, true, true));
+      assertFalse(DistantHorizonsGeneratorSupport.shouldUseCubeNetDirectLod(true, true, false, true));
+      assertFalse(DistantHorizonsGeneratorSupport.shouldUseCubeNetDirectLod(true, true, true, false));
+      assertFalse(DistantHorizonsGeneratorSupport.shouldUseCubeNetDirectLod(false, false, false, false));
+   }
 }

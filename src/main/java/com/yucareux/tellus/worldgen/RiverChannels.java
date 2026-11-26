@@ -336,7 +336,7 @@ final class RiverChannels {
       if (hit.falling) {
          // The curtain reaches the water below it, standing on the column's own ground: no notch is cut into the lip.
          int bed = Math.min(raw - 1, Math.max(hit.lowerY - 1, raw - 2));
-         return new InlandHydrologyPlanner.Column(true, true, false, bed, water, 8, true);
+         return new InlandHydrologyPlanner.Column(true, true, false, bed, water, 8, true, true);
       }
       double cross = Math.max(0.0, 1.0 - hit.distance / hit.halfWidth);
       double noise = InlandWaterProfile.noise(x, z, 37, 0x5D2A7F11L);
@@ -345,10 +345,10 @@ final class RiverChannels {
       int bed = water - depth;
       // Ground falling away far below the bed (the channel's edge over a cliff, at the lip of a fall) takes the water
       // down to it as a curtain rather than on a bed raised over the drop.
-      if (raw < bed - 4) return new InlandHydrologyPlanner.Column(true, true, false, raw - 1, water, 8, true);
+      if (raw < bed - 4) return new InlandHydrologyPlanner.Column(true, true, false, raw - 1, water, 8, true, true);
       // A natural hollow in the terrain below the shaped bed stays, within reason.
       if (raw < bed) bed = Math.max(raw, bed - 4);
-      return new InlandHydrologyPlanner.Column(true, true, false, Math.min(bed, water - 1), water, hit.flowLevel);
+      return new InlandHydrologyPlanner.Column(true, true, false, Math.min(bed, water - 1), water, hit.flowLevel, false, true);
    }
 
    private InlandHydrologyPlanner.Column wetArea(double level, double slope, boolean fall, int x, int z, int raw, Terrain terrain) {
@@ -367,7 +367,7 @@ final class RiverChannels {
             upper = Math.max(upper, top);
             lower = Math.min(lower, top);
          }
-         if (upper >= water + 2) return new InlandHydrologyPlanner.Column(true, true, false, Math.min(water - 1, raw - 1), upper, 8, true);
+         if (upper >= water + 2) return new InlandHydrologyPlanner.Column(true, true, false, Math.min(water - 1, raw - 1), upper, 8, true, true);
       }
       double shore = surface.shoreDistance(x, z, 64.0);
       double halfWidth = Math.max(1.0, surface.halfWidth(x, z));
@@ -390,7 +390,7 @@ final class RiverChannels {
       }
       // On a fall, whose water follows the terrain rather than the levels around, the last block before each step flows.
       if (fall && lower < water) flow = 7;
-      return new InlandHydrologyPlanner.Column(true, true, false, Math.min(bed, water - 1), water, flow);
+      return new InlandHydrologyPlanner.Column(true, true, false, Math.min(bed, water - 1), water, flow, false, true);
    }
 
    /** The bank height a channel wants at a dry column (the column's own height when out of reach). */

@@ -18,6 +18,15 @@ public interface CubeNetLodSurface {
    /** Whether one DH request may represent this whole block square at once. */
    boolean isUniformArea(long minX, long minZ, long width);
 
+   /**
+    * Whether direct DH data-point generation is feature-complete for this
+    * surface. The default is false because the direct API only carries terrain
+    * layers; Cube-Net roads and buildings are emitted by vanilla chunks.
+    */
+   default boolean directLodFeatureSafe() {
+      return false;
+   }
+
    /** Absolute Y bounds, bottom inclusive and top exclusive. */
    record Layer(int bottom, int top, BlockState state) {
       public Layer {

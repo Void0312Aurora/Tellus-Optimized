@@ -5,6 +5,8 @@ import com.google.common.cache.CacheBuilder;
 import com.yucareux.tellus.world.data.osm.OsmWaterFeature;
 import com.yucareux.tellus.world.data.osm.TellusOsmWaterSource;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -19,25 +21,40 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
  * tiles at the terrain's native resolution, never at a renderer's, so every consumer sees the same water.
  */
 final class InlandHydrologyPlanner {
+   private static final int DEFAULT_LAKE_MAX_TERRAIN_CUT = 12;
+   private static final int LAKE_PLATFORM_MAX_INSPECTED_CELLS = 4096;
+   private static final int LAKE_PLATFORM_MAX_CACHE_ENTRIES = 16384;
    private final InlandWaterInput source;
    private final double scale;
    private final TerrainSampler sampler;
    private final OutletSampler outlets;
    private final FootprintMask inlandMask;
    private final int bankRadius;
+   private final int lakeMaxTerrainCut;
    private volatile State state;
 
    InlandHydrologyPlanner(TellusOsmWaterSource source, double scale, int bankRadius, TerrainSampler sampler, OutletSampler outlets, FootprintMask inlandMask, InlandWaterfallHeight heightScale) {
-      this(InlandWaterInput.from(source), scale, bankRadius, sampler, outlets, inlandMask, heightScale);
+      this(InlandWaterInput.from(source), scale, bankRadius, sampler, outlets, inlandMask, heightScale, DEFAULT_LAKE_MAX_TERRAIN_CUT);
+   }
+
+   InlandHydrologyPlanner(TellusOsmWaterSource source, double scale, int bankRadius, TerrainSampler sampler, OutletSampler outlets,
+      FootprintMask inlandMask, InlandWaterfallHeight heightScale, int lakeMaxTerrainCut) {
+      this(InlandWaterInput.from(source), scale, bankRadius, sampler, outlets, inlandMask, heightScale, lakeMaxTerrainCut);
    }
 
    InlandHydrologyPlanner(InlandWaterInput source, double scale, int bankRadius, TerrainSampler sampler, OutletSampler outlets, FootprintMask inlandMask, InlandWaterfallHeight heightScale) {
+      this(source, scale, bankRadius, sampler, outlets, inlandMask, heightScale, DEFAULT_LAKE_MAX_TERRAIN_CUT);
+   }
+
+   InlandHydrologyPlanner(InlandWaterInput source, double scale, int bankRadius, TerrainSampler sampler, OutletSampler outlets,
+      FootprintMask inlandMask, InlandWaterfallHeight heightScale, int lakeMaxTerrainCut) {
       this.source = source;
       this.scale = scale;
       this.sampler = sampler;
       this.outlets = outlets;
       this.inlandMask = inlandMask;
       this.bankRadius = Math.max(12, Math.min(64, bankRadius));
+      this.lakeMaxTerrainCut = Math.max(0, Math.min(64, lakeMaxTerrainCut));
       this.state = new State();
    }
 
@@ -100,11 +117,14 @@ final class InlandHydrologyPlanner {
          if (neighbor.falling() && !center.wet() && level > center.terrain() + 2) continue;
          bed = center.wet() ? Math.min(bed, level - 1) : Math.max(bed, level);
       }
-      return new Column(true, center.wet(), center.bank(), bed, center.wet() ? center.water() : bed, center.flowLevel(), center.falling());
+      return new Column(true, center.wet(), center.bank(), bed, center.wet() ? center.water() : bed, center.flowLevel(), center.falling(), center.river());
    }
 
    static final int[] DX = {1, 1, 0, -1, -1, -1, 0, 1};
    static final int[] DZ = {0, 1, 1, 1, 0, -1, -1, -1};
+
+   static int lakePlatformMaxInspectedCells() { return LAKE_PLATFORM_MAX_INSPECTED_CELLS; }
+   static int lakePlatformMaxCacheEntries() { return LAKE_PLATFORM_MAX_CACHE_ENTRIES; }
 
    Column sampleFootprint(int x, int z, int raw, int cellSize) {
       State current = state;
@@ -248,9 +268,12 @@ final class InlandHydrologyPlanner {
    private record Footprint(int x, int z, int size, Column column) {}
    private record CoarseKey(int level, int tx, int tz) {}
 
-   record Column(boolean managed, boolean wet, boolean bank, int terrain, int water, int flowLevel, boolean falling) {
+   record Column(boolean managed, boolean wet, boolean bank, int terrain, int water, int flowLevel, boolean falling, boolean river) {
       Column(boolean managed, boolean wet, boolean bank, int terrain, int water, int flowLevel) {
-         this(managed, wet, bank, terrain, water, flowLevel, false);
+         this(managed, wet, bank, terrain, water, flowLevel, false, false);
+      }
+      Column(boolean managed, boolean wet, boolean bank, int terrain, int water, int flowLevel, boolean falling) {
+         this(managed, wet, bank, terrain, water, flowLevel, falling, false);
       }
       Column forTerrain(int raw) { return !managed ? fallback(raw) : !wet && !bank ? dry(raw) : this; }
       static Column dry(int terrain) { return new Column(true, false, false, terrain, terrain, 0); }
@@ -423,7 +446,7 @@ final class InlandHydrologyPlanner {
       private Lake buildLake(HydrologyWaterMap.Shape seed) {
          TellusOsmWaterSource.WaterQueryResult result = source.connectedWaterBody(seed.feature, scale);
          if (!result.complete()) throw new OceanCoverageUnavailableException(result.coverageStatus(), (int)seed.minX, (int)seed.minZ);
-         if (result.features().isEmpty()) return new Lake(List.of(seed), 0, seed.engineered, false);
+         if (result.features().isEmpty()) return new Lake(this, List.of(seed), 0, seed.engineered, false);
          List<HydrologyWaterMap.Shape> shapes = new ArrayList<>();
          for (OsmWaterFeature feature : result.features()) shapes.add(map.project(feature));
          shapes.sort(Comparator.comparingDouble((HydrologyWaterMap.Shape s) -> s.minX).thenComparingDouble(s -> s.minZ));
@@ -460,7 +483,7 @@ final class InlandHydrologyPlanner {
             shoreXs.size(kept); shoreZs.size(kept);
          }
          for (double h : surveyHeights(shoreXs, shoreZs)) if (Double.isFinite(h)) levels.add(h);
-         if (levels.isEmpty()) return new Lake(shapes, 0, seed.engineered, false);
+         if (levels.isEmpty()) return new Lake(this, shapes, 0, seed.engineered, false);
          levels.sort(Double::compare);
          // Terrain models flatten water bodies: away from the shore, the surface inside the lake is its
          // water. Only a pond without such an interior falls back to its low shoreline. Shore percentiles
@@ -499,7 +522,7 @@ final class InlandHydrologyPlanner {
             }
             level = (int)Math.floor(shore);
          }
-         return new Lake(List.copyOf(shapes), level, seed.engineered, true, flowing);
+         return new Lake(this, List.copyOf(shapes), level, seed.engineered, true, flowing);
       }
 
       /**
@@ -552,6 +575,10 @@ final class InlandHydrologyPlanner {
    }
 
    private final class Lake {
+      private final State owner;
+      // Bounded per-query memo, not a propagation cache: a budget-limited
+      // search must never borrow another query's conclusion or seed later ones.
+      private final Long2BooleanOpenHashMap platformComponents = new Long2BooleanOpenHashMap();
       final List<HydrologyWaterMap.Shape> shapes;
       final int level;
       final boolean engineered, complete;
@@ -569,11 +596,12 @@ final class InlandHydrologyPlanner {
       private final int shoreMinX, shoreMinZ, shoreColumns;
       private final Shore[][] shore;
 
-      Lake(List<HydrologyWaterMap.Shape> shapes, int level, boolean engineered, boolean complete) {
-         this(shapes, level, engineered, complete, false);
+      Lake(State owner, List<HydrologyWaterMap.Shape> shapes, int level, boolean engineered, boolean complete) {
+         this(owner, shapes, level, engineered, complete, false);
       }
 
-      Lake(List<HydrologyWaterMap.Shape> shapes, int level, boolean engineered, boolean complete, boolean flowing) {
+      Lake(State owner, List<HydrologyWaterMap.Shape> shapes, int level, boolean engineered, boolean complete, boolean flowing) {
+         this.owner = owner;
          this.shapes = shapes; this.level = level; this.engineered = engineered; this.complete = complete; this.flowing = flowing;
          this.wet = complete && containsBlock(shapes);
          double area = 0.0;
@@ -637,7 +665,94 @@ final class InlandHydrologyPlanner {
 
       boolean contains(int x, int z) { return containsAny(shapes, x, z); }
 
+      private boolean lowRaw(int x, int z, RiverChannels.Terrain terrain) {
+         if (!inlandMask.allowed(x, z)) return false;
+         double height = terrain.height(x, z);
+         return Double.isFinite(height) && (double)level - Math.ceil(height) > lakeMaxTerrainCut;
+      }
+
+      private boolean mappedWaterAt(int x, int z) {
+         for (HydrologyWaterMap.Shape shape : owner.map.shapes(x, z))
+            if (shape.contains(x, z)) return true;
+         return false;
+      }
+
+      private boolean lowDryBank(int x, int z, RiverChannels.Terrain terrain) {
+         // Another mapped lake/river/fall, protected coast or unknown coverage
+         // supplies no dry-land evidence for this lake. No planner recursion is
+         // needed here: geometry and the inland mask classify the bank.
+         return lowRaw(x, z, terrain) && !mappedWaterAt(x, z);
+      }
+
+      /**
+       * Least rejection closure through low wet cells, rooted ONLY in a known
+       * low dry bank. The same-lake wet DEM is bathymetry until that connection
+       * is proven. World coordinates and per-component memoization make the
+       * decision independent of region boundaries and request/scan order. A
+       * fixed search budget conservatively preserves unproven large components.
+       */
+      private synchronized boolean lowWaterReachesBank(int x, int z, RiverChannels.Terrain terrain) {
+         long start = HydrologyWaterMap.key(x, z);
+         if (platformComponents.containsKey(start)) return platformComponents.get(start);
+         LongOpenHashSet visited = new LongOpenHashSet();
+         ArrayDeque<Long> pending = new ArrayDeque<>();
+         visited.add(start);
+         pending.add(start);
+         boolean rejected = false, bounded = true;
+         while (!pending.isEmpty()) {
+            checkCancelled();
+            if (visited.size() > LAKE_PLATFORM_MAX_INSPECTED_CELLS) {
+               bounded = false;
+               break;
+            }
+            long key = pending.removeFirst();
+            int wx = (int)(key >> 32), wz = (int)key;
+            for (int d = 0; d < DX.length; d += 2) {
+               int nx = wx + DX[d], nz = wz + DZ[d];
+               if (!lowRaw(nx, nz, terrain)) continue;
+               if (!containsAny(shapes, nx, nz)) {
+                  if (lowDryBank(nx, nz, terrain)) { rejected = true; break; }
+                  continue;
+               }
+               long next = HydrologyWaterMap.key(nx, nz);
+               if (visited.add(next)) {
+                  if (visited.size() > LAKE_PLATFORM_MAX_INSPECTED_CELLS) {
+                     bounded = false;
+                     break;
+                  }
+                  pending.addLast(next);
+               }
+            }
+            if (rejected || !bounded) break;
+         }
+         // Cache only this start coordinate, including conservative budget
+         // misses. No other query consumes these as graph evidence, so caching
+         // or cache saturation cannot change the world-coordinate decision.
+         rejected &= bounded;
+         if (platformComponents.size() < LAKE_PLATFORM_MAX_CACHE_ENTRIES)
+            platformComponents.put(start, rejected);
+         return rejected;
+      }
+
+      private boolean artificialPlatform(int x, int z, RiverChannels.Terrain terrain) {
+         for (int d = -2; d < DX.length; d += 2) {
+            int nx = d < 0 ? x : x + DX[d], nz = d < 0 ? z : z + DZ[d];
+            if (!lowRaw(nx, nz, terrain)) continue;
+            if (!containsAny(shapes, nx, nz)) {
+               if (lowDryBank(nx, nz, terrain)) return true;
+            } else if (lowWaterReachesBank(nx, nz, terrain)) return true;
+         }
+         return false;
+      }
+
       Column sample(int x, int z, int raw, double canonicalHeight, RiverChannels.Terrain terrain) {
+         Column column = sampleUnfiltered(x, z, raw, canonicalHeight, terrain);
+         if (flowing || terrain == null || !column.managed()) return column;
+         if ((column.wet() || column.bank()) && artificialPlatform(x, z, terrain)) return Column.dry(raw);
+         return column;
+      }
+
+      private Column sampleUnfiltered(int x, int z, int raw, double canonicalHeight, RiverChannels.Terrain terrain) {
          if (!complete) return Column.fallback(raw);
          if (!wet) return Column.dry(raw);
          boolean inside = containsAny(shapes, x, z), island = false;
@@ -678,7 +793,7 @@ final class InlandHydrologyPlanner {
          if (wet) {
             double depthDistance = inside ? distance + expansion : Math.max(0.0, expansion - distance);
             int depth = LakeBedProfile.depth(Math.min(LakeBedProfile.maximumShoreInfluenceBlocks(), depthDistance), x, z, scale);
-            return new Column(true, true, false, level - Math.max(1, depth), level, 0);
+            return new Column(true, true, false, level - Math.max(1, depth), level, 0, false, this.flowing);
          }
          if (distance <= RiverChannels.MAX_BLEND) {
             // The shore, a mapped island's too, keeps the natural terrain's shape, moved by the excess of the ground

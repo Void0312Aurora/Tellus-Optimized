@@ -45,6 +45,13 @@ import org.slf4j.Logger;
 public final class DistantHorizonsIntegration {
    private static final Logger LOGGER = LogUtils.getLogger();
    private static final String VOXY_MOD_ID = "voxy";
+   /**
+    * Cube-Net direct LOD is deliberately opt-in.  The direct DH data-point API
+    * can carry terrain layers, but it has no native feature pass for the
+    * Cube-Net road/building rasterizers; the chunk path is therefore the
+    * feature-complete default.
+    */
+   static final String CUBE_NET_DIRECT_LOD_PROPERTY = "tellus.dhCubeNetSeamLod";
    private static final int DEFAULT_FOLIAGE_COLOR = 0x48B518;
    private static final int BIRCH_FOLIAGE_COLOR = 0x80A755;
    private static final int SPRUCE_FOLIAGE_COLOR = 0x619961;
@@ -229,11 +236,19 @@ public final class DistantHorizonsIntegration {
     */
    private static void onCubeNetLevelLoad(IDhApiLevelWrapper levelWrapper, ServerLevel level) {
       EDhApiDistantGeneratorMode dhGeneratorMode = currentDistantGeneratorMode();
-      boolean direct = Boolean.getBoolean("tellus.dhCubeNetSeamLod") && generationGateAvailable()
-         && level.getChunkSource().getGenerator() instanceof CubeNetLodSurface;
+      CubeNetLodSurface cubeNetSurface = level.getChunkSource().getGenerator() instanceof CubeNetLodSurface surface
+         ? surface : null;
+      boolean directRequested = Boolean.getBoolean(CUBE_NET_DIRECT_LOD_PROPERTY);
+      boolean direct = DistantHorizonsGeneratorSupport.shouldUseCubeNetDirectLod(
+         directRequested,
+         generationGateAvailable(),
+         cubeNetSurface != null,
+         cubeNetSurface != null && cubeNetSurface.directLodFeatureSafe()
+      );
       LOGGER.info(
-         "Tellus DH LOD setup dimension={} generator=CubeNetChunkGenerator generatorMode={} path={}",
-         levelWrapper.getDimensionName(), dhGeneratorMode, direct ? "direct" : "chunk"
+         "Tellus DH LOD setup dimension={} generator=CubeNetChunkGenerator generatorMode={} path={} featureMode={}",
+         levelWrapper.getDimensionName(), dhGeneratorMode, direct ? "direct" : "chunk",
+         direct ? "terrain-only" : "native-chunk-features"
       );
       if (dhGeneratorMode == EDhApiDistantGeneratorMode.PRE_EXISTING_ONLY) {
          LOGGER.info("Distant Horizons generator mode set to pre-existing only; skipping Cube-Net generator override");
@@ -241,7 +256,7 @@ public final class DistantHorizonsIntegration {
       }
 
       IDhApiWorldGenerator lodGenerator = direct
-         ? new CubeNetLodGenerator(levelWrapper, (CubeNetLodSurface)level.getChunkSource().getGenerator())
+         ? new CubeNetLodGenerator(levelWrapper, cubeNetSurface)
          : new TellusChunkLodGenerator(level);
       DhApiResult<Void> result = DhApi.worldGenOverrides.registerWorldGeneratorOverride(levelWrapper, lodGenerator);
       if (!result.success) {
@@ -251,7 +266,8 @@ public final class DistantHorizonsIntegration {
          if (direct) {
             acquireDirectLodOverrides(levelWrapper.getDimensionName());
          }
-         LOGGER.info("Registered Tellus Cube-Net DH LOD generator path={} seamAware={}", direct ? "direct" : "chunk", direct);
+         LOGGER.info("Registered Tellus Cube-Net DH LOD generator path={} seamAware={} featureMode={}",
+            direct ? "direct" : "chunk", direct, direct ? "terrain-only" : "native-chunk-features");
       }
    }
 

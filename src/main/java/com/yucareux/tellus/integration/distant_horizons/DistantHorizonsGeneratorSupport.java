@@ -16,4 +16,14 @@ final class DistantHorizonsGeneratorSupport {
    static boolean isCubeNetGeneratorClassName(String className) {
       return CUBE_NET_GENERATOR_CLASS.equals(className);
    }
+
+   /**
+    * Cube-Net direct LOD is safe only as an explicit, terrain-only opt-in.
+    * Vanilla chunk LOD remains the feature-complete default for roads/buildings.
+    */
+   static boolean shouldUseCubeNetDirectLod(
+      boolean directRequested, boolean generationGateAvailable, boolean cubeNetSurface, boolean directLodFeatureSafe
+   ) {
+      return directRequested && generationGateAvailable && cubeNetSurface && directLodFeatureSafe;
+   }
 }
