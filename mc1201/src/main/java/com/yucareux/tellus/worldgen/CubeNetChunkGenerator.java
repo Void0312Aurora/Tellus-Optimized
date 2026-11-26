@@ -1371,11 +1371,18 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
 
    /** Shared by terrain fill and decoration. It never performs a second earthwork pass. */
    private void placeCubeNetSiteSurfaces(ChunkAccess chunk, boolean fixtures, boolean removeVegetation) {
+      this.placeCubeNetSiteSurfaces(chunk, fixtures, removeVegetation, null);
+   }
+
+   private void placeCubeNetSiteSurfaces(
+      ChunkAccess chunk, boolean fixtures, boolean removeVegetation, SphereChunkSampler.TerrainGrid preparedGrid
+   ) {
       var runtime = this.siteRuntime();
       if (runtime == null) return;
       // Resolve/preflight all owners before the first native write.
       List<NativeSiteCell> planned = new ArrayList<>();
       Map<SphereWorldModel.SphereChunkAddress,com.yucareux.tellus.worldgen.site.CubeNetSiteRuntime.Region> regions = new HashMap<>();
+      Map<Long, SphereChunkSampler.SurfaceData> rawCache = preparedGrid == null ? new HashMap<>() : null;
       for (int z=0;z<16;z++) for (int x=0;x<16;x++) {
          int wx=chunk.getPos().getMinBlockX()+x,wz=chunk.getPos().getMinBlockZ()+z;
          var block=this.resolveBlock(wx,wz).orElse(null);
@@ -1385,9 +1392,11 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
          region.requireVerticalRange(this.minY,this.maxY());
          var material=region.surfaceAt(block.x(),block.z());
          if(material==null) continue;
-         var natural=this.naturalSiteColumn(block.address().face(),block.x(),block.z());
+         var natural=preparedGrid != null ? preparedGrid.column(x, z)
+            : this.naturalSiteColumn(block.address().face(), block.x(), block.z(), rawCache);
          if(natural.data().waterAvailable()) continue;
-         int y=region.groundYAt(block.x(),block.z(),this.materializer.height(natural.data()));
+         int y=preparedGrid != null ? this.materializer.height(natural.data())
+            : region.groundYAt(block.x(),block.z(),this.materializer.height(natural.data()));
          planned.add(new NativeSiteCell(wx,wz,y,material,region.excludesVegetation(block.x(),block.z()),
             fixtures?region.fixturesAt(block.x(),block.z()):List.of()));
       }
@@ -1423,6 +1432,7 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
       if (runtime == null) return level;
       Map<SphereWorldModel.SphereChunkAddress, com.yucareux.tellus.worldgen.site.CubeNetSiteRuntime.Region> regions = new HashMap<>();
       Map<CubeNetFeatureRasterizer.FaceCell, Integer> surfaceYs = new HashMap<>();
+      Map<Long, SphereChunkSampler.SurfaceData> rawCache = new HashMap<>();
       return (WorldGenLevel)java.lang.reflect.Proxy.newProxyInstance(
          WorldGenLevel.class.getClassLoader(),
          new Class<?>[]{WorldGenLevel.class},
@@ -1430,7 +1440,7 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
             if ("setBlock".equals(method.getName()) && args != null && args.length >= 2
                && args[0] instanceof BlockPos pos && args[1] instanceof BlockState state
                && siteVegetation(state)
-               && this.isSiteVegetationBlockedAt(runtime, pos, regions, surfaceYs)) {
+               && this.isSiteVegetationBlockedAt(runtime, pos, regions, surfaceYs, rawCache)) {
                return false;
             }
             try {
@@ -1445,7 +1455,8 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
       com.yucareux.tellus.worldgen.site.CubeNetSiteRuntime runtime,
       BlockPos pos,
       Map<SphereWorldModel.SphereChunkAddress, com.yucareux.tellus.worldgen.site.CubeNetSiteRuntime.Region> regions,
-      Map<CubeNetFeatureRasterizer.FaceCell, Integer> surfaceYs
+      Map<CubeNetFeatureRasterizer.FaceCell, Integer> surfaceYs,
+      Map<Long, SphereChunkSampler.SurfaceData> rawCache
    ) {
       BlockAddress block = this.resolveBlock(pos.getX(), pos.getZ()).orElse(null);
       if (block == null) return false;
@@ -1457,7 +1468,7 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
       if (!region.excludesVegetation(u, v)) return false;
       var cell = new CubeNetFeatureRasterizer.FaceCell(face, u, v);
       int surfaceY = surfaceYs.computeIfAbsent(cell, ignored -> {
-         var natural = this.naturalSiteColumn(face, u, v);
+         var natural = this.naturalSiteColumn(face, u, v, rawCache);
          return region.groundYAt(u, v, this.materializer.height(natural.data()));
       });
       return pos.getY() >= surfaceY;
@@ -1569,7 +1580,11 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
             address.face(), blockX, blockZ), cellSize);
       // Missing elevation and unsupported vertical ranges must fail the
       // future, never turn into a successful all-air DH cache entry.
-      if (this.siteRuntime() != null) column = this.effectiveSiteColumn(this.naturalSiteColumn(address.face(), blockX, blockZ));
+      var runtime = this.siteRuntime();
+      if (runtime != null && runtime.regionForCell(address.face(), Math.toIntExact(blockX), Math.toIntExact(blockZ))
+         .hasEarthworkAt(Math.toIntExact(blockX), Math.toIntExact(blockZ))) {
+         column = this.effectiveSiteColumn(this.naturalSiteColumn(address.face(), blockX, blockZ));
+      }
       var plan = this.siteColumnPlan(column, this.minY, this.maxY());
       return Optional.of(this.materializer.lodLayers(plan, this.minY, this.maxY()));
    }
@@ -1715,7 +1730,7 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
          else this.materializer.fill(chunk, adjusted, resolver);
          this.applyCubeNetInlandFlow(chunk);
          this.applyCubeNetBadlandsBands(chunk, adjusted);
-         this.placeCubeNetSiteSurfaces(chunk, false, false);
+         this.placeCubeNetSiteSurfaces(chunk, false, false, adjusted);
          return null;
       });
    }
@@ -2063,14 +2078,18 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
 
    @Override
    public int getBaseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor accessor, RandomState random) {
-      if (this.siteRuntime() != null) {
+      var runtime = this.siteRuntime();
+      if (runtime != null) {
          var block = this.resolveBlock(x,z).orElse(null);
          if (block == null) return accessor.getMinBuildHeight();
-         var column = this.effectiveSiteColumn(this.naturalSiteColumn(block.address().face(),block.x(),block.z()));
-         var plan = this.siteColumnPlan(column,accessor.getMinBuildHeight(),accessor.getMaxBuildHeight());
-         for (int y=plan.topY();y>=accessor.getMinBuildHeight();y--)
-            if (type.isOpaque().test(plan.stateAt(y,accessor.getMinBuildHeight()))) return y+1;
-         return accessor.getMinBuildHeight();
+         var region = runtime.regionForCell(block.address().face(), block.x(), block.z());
+         if (region.hasEarthworkAt(block.x(), block.z()) || region.surfaceAt(block.x(), block.z()) != null) {
+            var column = this.effectiveSiteColumn(this.naturalSiteColumn(block.address().face(), block.x(), block.z()), region);
+            var plan = this.siteColumnPlan(column, accessor.getMinBuildHeight(), accessor.getMaxBuildHeight());
+            for (int y=plan.topY();y>=accessor.getMinBuildHeight();y--)
+               if (type.isOpaque().test(plan.stateAt(y,accessor.getMinBuildHeight()))) return y+1;
+            return accessor.getMinBuildHeight();
+         }
       }
       return this.resolveBlock(x, z).map(block -> this.faces[block.address().face()].getBaseHeightAt(
          block.address(), block.x(), block.z(), type, accessor)).orElse(accessor.getMinBuildHeight());
@@ -2078,16 +2097,23 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
 
    @Override
    public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor accessor, RandomState random) {
-      if (this.siteRuntime() != null) {
+      var runtime = this.siteRuntime();
+      if (runtime != null) {
          var block = this.resolveBlock(x,z).orElse(null);
-         BlockState[] states = new BlockState[accessor.getHeight()];
-         Arrays.fill(states,Blocks.AIR.defaultBlockState());
-         if (block != null) {
-            var column = this.effectiveSiteColumn(this.naturalSiteColumn(block.address().face(),block.x(),block.z()));
-            var plan = this.siteColumnPlan(column,accessor.getMinBuildHeight(),accessor.getMaxBuildHeight());
-            for(int i=0;i<states.length;i++) states[i]=plan.stateAt(accessor.getMinBuildHeight()+i,accessor.getMinBuildHeight());
+         if (block == null) {
+            BlockState[] states = new BlockState[accessor.getHeight()];
+            Arrays.fill(states,Blocks.AIR.defaultBlockState());
+            return new NoiseColumn(accessor.getMinBuildHeight(),states);
          }
-         return new NoiseColumn(accessor.getMinBuildHeight(),states);
+         var region = runtime.regionForCell(block.address().face(), block.x(), block.z());
+         if (region.hasEarthworkAt(block.x(), block.z()) || region.surfaceAt(block.x(), block.z()) != null) {
+            BlockState[] states = new BlockState[accessor.getHeight()];
+            Arrays.fill(states,Blocks.AIR.defaultBlockState());
+            var column = this.effectiveSiteColumn(this.naturalSiteColumn(block.address().face(), block.x(), block.z()), region);
+            var plan = this.siteColumnPlan(column, accessor.getMinBuildHeight(), accessor.getMaxBuildHeight());
+            for(int i=0;i<states.length;i++) states[i]=plan.stateAt(accessor.getMinBuildHeight()+i,accessor.getMinBuildHeight());
+            return new NoiseColumn(accessor.getMinBuildHeight(),states);
+         }
       }
       return this.resolveBlock(x, z).map(block -> this.faces[block.address().face()].getBaseColumnAt(
          block.address(), block.x(), block.z(), accessor)).orElseGet(() -> {
@@ -2263,8 +2289,14 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
          v = target.v();
       }
       var block = new SphereWorldModel.SphereBlockAddress(face.index(), (long)Math.floor(u), (long)Math.floor(v));
-      return cache.computeIfAbsent(block, key -> this.siteRuntime() == null ? this.faces[key.face()].terrainPoint(key, 1).data()
-          : this.effectiveSiteColumn(this.naturalSiteColumn(key.face(),key.blockX(),key.blockZ())).data());
+      var runtime = this.siteRuntime();
+      return cache.computeIfAbsent(block, key -> {
+         if (runtime != null && runtime.regionForCell(key.face(), Math.toIntExact(key.blockX()), Math.toIntExact(key.blockZ()))
+            .hasEarthworkAt(Math.toIntExact(key.blockX()), Math.toIntExact(key.blockZ()))) {
+            return this.effectiveSiteColumn(this.naturalSiteColumn(key.face(), key.blockX(), key.blockZ())).data();
+         }
+         return this.faces[key.face()].terrainPoint(key, 1).data();
+      });
    }
 
    record UndergroundColumns(int[] surfaceY, int[] floodGuardY, int[] generationFloorY, IntBinaryOperator surfaceSampler) { }
@@ -4424,7 +4456,9 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
             if (Math.floorDiv(worldX, 16) != chunk.getPos().x || Math.floorDiv(worldZ, 16) != chunk.getPos().z) continue;
             if (this.siteExcludesVegetation(face,faceX,faceZ)) continue;
              SphereChunkSampler.Column column = grid.column(Math.floorMod(faceX, 16), Math.floorMod(faceZ, 16));
-             if (siteRuntime != null) column = this.effectiveSiteColumn(this.naturalSiteColumn(face,faceX,faceZ));
+             if (siteRuntime != null && siteRuntime.regionForCell(face, faceX, faceZ).hasEarthworkAt(faceX, faceZ)) {
+                column = this.effectiveSiteColumn(this.naturalSiteColumn(face, faceX, faceZ));
+             }
             SphereChunkSampler.SurfaceData surface = column.data();
             if (surface.coverClass() != MountainSurfaceRules.ESA_TREE_COVER
                || surface.waterAvailable() || !surface.elevationAvailable()) continue;
@@ -4521,15 +4555,21 @@ public final class CubeNetChunkGenerator extends ChunkGenerator implements CubeN
          .filter(this.singularityPolicy::admitsTerrainMaterialization).orElse(null);
       if (owner == null) return;
       CubeNetLayout.Face face = CubeNetLayout.Face.of(owner.face());
+      var runtime = this.siteRuntime();
+      Map<Long, SphereChunkSampler.SurfaceData> rawCache = runtime == null ? null : new HashMap<>();
       for (int localX = 0; localX < 16; localX++) {
          for (int localZ = 0; localZ < 16; localZ++) {
             int worldX = chunk.getPos().getMinBlockX() + localX;
             int worldZ = chunk.getPos().getMinBlockZ() + localZ;
             BlockAddress block = this.resolveBlock(worldX, worldZ).orElse(null);
             if (block == null || block.address().face() != face.index()) continue;
-            SphereChunkSampler.SurfaceData surface = this.faces[face.index()].terrainPoint(
-               new SphereWorldModel.SphereBlockAddress(face.index(), block.x(), block.z()), 1).data();
-             if (this.siteRuntime() != null) surface = this.effectiveSiteColumn(this.naturalSiteColumn(face.index(),block.x(),block.z())).data();
+            SphereChunkSampler.SurfaceData surface;
+            if (runtime != null && runtime.regionForCell(face.index(), block.x(), block.z()).hasEarthworkAt(block.x(), block.z())) {
+               surface = this.effectiveSiteColumn(this.naturalSiteColumn(face.index(), block.x(), block.z(), rawCache)).data();
+            } else {
+               surface = this.faces[face.index()].terrainPoint(
+                  new SphereWorldModel.SphereBlockAddress(face.index(), block.x(), block.z()), 1).data();
+            }
             if (surface == null || !surface.elevationAvailable() || surface.waterAvailable()) continue;
             SphereWorldModel.GeoPoint point = this.model.exactSurfacePoint(
                face.index(), block.x() + 0.5, block.z() + 0.5);
