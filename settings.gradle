@@ -6,22 +6,6 @@ pluginManagement {
 		}
 		gradlePluginPortal()
 		mavenCentral()
-		maven {
-			name = 'NeoForge'
-			url = 'https://maven.neoforged.net/releases/'
-		}
-		maven {
-			name = 'UniminedKappa'
-			url = 'https://maven.outlands.top/releases/'
-		}
-		maven {
-			name = 'Unimined'
-			url = 'https://maven.wagyourtail.xyz/releases/'
-		}
-		maven {
-			name = 'Forge'
-			url = 'https://maven.minecraftforge.net/'
-		}
 	}
 }
 
@@ -33,15 +17,6 @@ rootProject.name = 'Tellus'
 
 def availableTellusTargets = [
 	'mc1201',
-	'mc1201-forge',
-	'mc1211',
-	'mc1211-neoforge',
-	'mc12111',
-	'mc12111-neoforge',
-	'mc262',
-	'mc262-neoforge',
-	'mc263',
-	'mc263-neoforge',
 ]
 def requestedTellusTargets = providers.gradleProperty('tellusTargets').orNull
 def selectedTellusTargets = requestedTellusTargets == null
