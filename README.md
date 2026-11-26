@@ -10,6 +10,26 @@ Survival note: Some survival features are still missing (including certain struc
 
 Internet & data note: Tellus requires an active internet connection and will not work offline. It downloads terrain, land cover, climate, and weather data on demand; expect ongoing data usage that varies with how much of the world you explore.
 
+### Building heights: native CNBH raster sampling, BHDSI fallback
+
+The shared building source samples **every queried building footprint by geographic position**. It does not require a list of building IDs. Install a native-raster data pack at `tellus/data/building-heights/rasters/manifest.json` inside the game directory, or select one with `-Dtellus.buildings.heightRasterManifest=/absolute/path/to/rasters/manifest.json`. The planar generator, Cube-Net generator, terrain preview and Distant Horizons consume the same height-resolved features.
+
+Prepare a pack from any number of original local source GeoTIFFs:
+
+```bash
+python3 tools/prepare_building_height_rasters.py \
+  --cnbh /data/CNBH10m_X105Y31.tif \
+  --bhdsi /data/bhdsi-label-1.tif \
+  --bhdsi /data/bhdsi-label-2.tif \
+  --output /game/tellus/data/building-heights/rasters
+```
+
+The converter preserves the original projection, grid and pixel values, splitting them into bounded 256×256 gzip-compressed float32 blocks. It does not resample pixels or precompute a building whitelist. Each dataset records its source-file identity, extent, affine transform, CRS and per-block SHA-256. WGS84 geographic and WGS84 UTM rasters are supported. Installing one source tile covers that tile's geographic extent, not all China; add the relevant source files for other regions. Missing source coverage remains explicit.
+
+For each footprint, CNBH uses the intersection-area-weighted median of finite positive native pixels. Any positive aggregate is retained even with partial coverage; it is never blended with BHDSI. Only when the entire CNBH footprint is empty does the sampler query BHDSI at that footprint, using the intersection-area-weighted mode of its floor-derived labels. If both sources are empty, the existing Overture height is preserved. Holes, concave outlines, cross-block footprints and adjacent source tiles are handled geometrically. Declared blocks that are missing, corrupt, or have a wrong hash raise an error rather than silently becoming CNBH-empty. The raster block and geometry-result caches are bounded and thread-safe.
+
+Selected features expose `heightSource` as `CNBH` or `BHDSI_fallback`; CNBH features retain `heightCoverage`. `TellusOsmBuildingSource.buildingHeightSourceStatistics()` reports actual footprint resolution counts, not manifest entry counts. The old `height-overrides.json` eight-building demonstration and `tools/build_height_override_index.py` are **not the active generation data source**; they are retained only as historical regression artifacts. Source caches are not rewritten by sampling. Existing generated world blocks still require regeneration to adopt changed heights.
+
 Server support note: Tellus must be installed on the server, but is not required on clients. Official server support is not available yet; for now you should create the world in singleplayer first, then move that world to the server (with Tellus installed) so new chunks generate with Tellus.
 
 *Note: generative AI was used during the creation of this mod.*
@@ -38,6 +58,7 @@ Build all targets with `./gradlew build`, or only the new targets with `./gradle
 - Biomes placed to match real-world climate regions
 - Real-world bedrock on cliffs and mountain faces, drawn as strata that follow the world scale
 - OSM roads, buildings, and map features generated with Arnis-derived logic
+- Optional CNBH-10m building heights with BHDSI fallback provenance
 - Real-time inspired weather and time systems (optional)
 - Distant Horizons integration for long-distance terrain rendering
 - In-game map teleport UI for choosing real-world locations

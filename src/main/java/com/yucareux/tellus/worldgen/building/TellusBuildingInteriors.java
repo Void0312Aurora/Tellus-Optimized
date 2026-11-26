@@ -59,8 +59,10 @@ public final class TellusBuildingInteriors {
                || floorIndex < blueprint.floorCount() - 1 && dy == step + 1) {
                return palette.stair().setValue(BlockStateProperties.HORIZONTAL_FACING, stairs.facing());
             }
-            if (floorIndex < blueprint.floorCount() - 1 && dy == step) {
-               // A continuous underside supports the treads without filling the headroom below.
+            if (floorIndex == 0 && dy == step) {
+               // Ground-flight infill is decorative. Repeating full cubes
+               // underneath upper flights obstructs a player straddling two
+               // treads below; native stair blocks need no such backing.
                return palette.floor();
             }
             return dy == 0 && floorIndex == 0 ? palette.floor() : Blocks.AIR.defaultBlockState();

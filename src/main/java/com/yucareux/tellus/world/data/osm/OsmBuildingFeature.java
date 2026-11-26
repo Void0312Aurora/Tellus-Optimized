@@ -10,6 +10,8 @@ public final class OsmBuildingFeature {
    private final boolean hasParts;
    private final OsmBuildingMetadata metadata;
    private final double heightMeters;
+   private final String heightSource;
+   private final Double heightCoverage;
    private final double minHeightMeters;
    private final double[][] longitudes;
    private final double[][] latitudes;
@@ -32,12 +34,45 @@ public final class OsmBuildingFeature {
       double[][] longitudes,
       double[][] latitudes
    ) {
+      this(kind, featureId, buildingId, hasParts, metadata, heightMeters, minHeightMeters, longitudes, latitudes, "OVERTURE");
+   }
+
+   public OsmBuildingFeature(
+      OsmBuildingKind kind,
+      long featureId,
+      String buildingId,
+      boolean hasParts,
+      OsmBuildingMetadata metadata,
+      double heightMeters,
+      double minHeightMeters,
+      double[][] longitudes,
+      double[][] latitudes,
+      String heightSource
+   ) {
+      this(kind, featureId, buildingId, hasParts, metadata, heightMeters, minHeightMeters, longitudes, latitudes, heightSource, null);
+   }
+
+   public OsmBuildingFeature(
+      OsmBuildingKind kind,
+      long featureId,
+      String buildingId,
+      boolean hasParts,
+      OsmBuildingMetadata metadata,
+      double heightMeters,
+      double minHeightMeters,
+      double[][] longitudes,
+      double[][] latitudes,
+      String heightSource,
+      Double heightCoverage
+   ) {
       this.kind = Objects.requireNonNull(kind, "kind");
       this.featureId = featureId;
       this.buildingId = buildingId == null || buildingId.isBlank() ? null : buildingId;
       this.hasParts = hasParts;
       this.metadata = Objects.requireNonNull(metadata, "metadata");
       this.heightMeters = heightMeters;
+      this.heightSource = heightSource == null || heightSource.isBlank() ? "OVERTURE" : heightSource;
+      this.heightCoverage = heightCoverage != null && Double.isFinite(heightCoverage) && heightCoverage >= 0.0 && heightCoverage <= 1.0 ? heightCoverage : null;
       this.minHeightMeters = minHeightMeters;
       this.longitudes = copyParts(Objects.requireNonNull(longitudes, "longitudes"));
       this.latitudes = copyParts(Objects.requireNonNull(latitudes, "latitudes"));
@@ -99,6 +134,45 @@ public final class OsmBuildingFeature {
 
    public double heightMeters() {
       return this.heightMeters;
+   }
+
+   public String heightSource() {
+      return this.heightSource;
+   }
+
+   public Double heightCoverage() {
+      return this.heightCoverage;
+   }
+
+   public OsmBuildingFeature withHeightMeters(double heightMeters, String heightSource, Double heightCoverage) {
+      if (!(heightMeters > 0.0) || !Double.isFinite(heightMeters)) {
+         return this;
+      }
+      String resolvedSource = heightSource == null || heightSource.isBlank() ? this.heightSource : heightSource;
+      if (Double.compare(heightMeters, this.heightMeters) == 0 && this.heightSource.equals(resolvedSource) && java.util.Objects.equals(this.heightCoverage, heightCoverage)) {
+         return this;
+      }
+      return new OsmBuildingFeature(
+         this.kind,
+         this.featureId,
+         this.buildingId,
+         this.hasParts,
+         this.metadata,
+         heightMeters,
+         this.minHeightMeters,
+         this.longitudes,
+         this.latitudes,
+         resolvedSource,
+         heightCoverage
+      );
+   }
+
+   public OsmBuildingFeature withHeightMeters(double heightMeters, String heightSource) {
+      return this.withHeightMeters(heightMeters, heightSource, this.heightCoverage);
+   }
+
+   public OsmBuildingFeature withHeightMeters(double heightMeters) {
+      return this.withHeightMeters(heightMeters, this.heightSource, this.heightCoverage);
    }
 
    public double minHeightMeters() {

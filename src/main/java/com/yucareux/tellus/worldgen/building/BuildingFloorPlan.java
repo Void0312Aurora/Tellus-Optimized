@@ -166,16 +166,24 @@ public final class BuildingFloorPlan {
       if (height < 3) {
          return null;
       }
+      boolean[] groundUsable = new boolean[this.distance.length];
+      for (int i = 0; i < groundUsable.length; i++) groundUsable[i] = this.distance[i] > 0;
+      int entrance = entranceSource(groundUsable);
+      if (entrance < 0) return null;
+      int[] entrancePaths = pathsFrom(entrance, groundUsable);
       boolean tower = this.blueprint.profile().archetype() == BuildingProfile.Archetype.TOWER;
       Stairwell best = null;
       long bestScore = Long.MAX_VALUE;
-      for (int flightWidth = tower ? 2 : 1; flightWidth >= 1; flightWidth--) {
+      // The upper landing slab blocks a player entering a three-block-high
+      // flight, even without another flight overhead. Keep a backed ladder
+      // through the slabs when there is insufficient entry headroom.
+      for (int flightWidth = tower ? 2 : 1; height >= 4 && flightWidth >= 1; flightWidth--) {
          for (boolean alongX : new boolean[]{this.width >= this.depth, this.width < this.depth}) {
             int spanX = alongX ? height + 2 : flightWidth + 2;
             int spanZ = alongX ? flightWidth + 2 : height + 2;
             for (int z = 1; z + spanZ < this.depth; z++) {
                for (int x = 1; x + spanX < this.width; x++) {
-                  if (!fits(x, z, spanX, spanZ, inset)) {
+                  if (!fits(x, z, spanX, spanZ, inset, entrancePaths)) {
                      continue;
                   }
                   long dx = 2L * x + spanX - this.width;
@@ -198,7 +206,7 @@ public final class BuildingFloorPlan {
          for (int x = 0; x < this.width - 1; x++) {
             int backing = index(x, z);
             int ladder = index(x + 1, z);
-            if (this.distance[backing] >= inset && this.distance[ladder] > inset
+            if (this.distance[backing] >= inset && this.distance[ladder] > inset && entrancePaths[ladder] != -2
                && !this.blueprint.isEntrancePassage(worldX(backing), worldZ(backing))
                && !this.blueprint.isEntrancePassage(worldX(ladder), worldZ(ladder))) {
                return new Stairwell(this.blueprint.minWorldX() + x, this.blueprint.minWorldZ() + z, height, 1, true, true);
@@ -208,11 +216,12 @@ public final class BuildingFloorPlan {
       return null;
    }
 
-   private boolean fits(int x, int z, int spanX, int spanZ, int inset) {
+   private boolean fits(int x, int z, int spanX, int spanZ, int inset, int[] entrancePaths) {
       for (int dz = 0; dz < spanZ; dz++) {
          for (int dx = 0; dx < spanX; dx++) {
             int i = index(x + dx, z + dz);
-            if (i < 0 || this.distance[i] <= inset || this.blueprint.isEntrancePassage(worldX(i), worldZ(i))) {
+            if (i < 0 || this.distance[i] <= inset || entrancePaths[i] == -2
+               || this.blueprint.isEntrancePassage(worldX(i), worldZ(i))) {
                return false;
             }
          }
@@ -230,18 +239,23 @@ public final class BuildingFloorPlan {
       if (area == 0) {
          return new Floor(passage, new boolean[0], new Direction[0], new int[0], List.of());
       }
-      int source = -1;
-      for (int step = 1; step <= BuildingEntranceLayout.PASSAGE_DEPTH; step++) {
-         int i = indexAt(this.blueprint.entranceWorldX() - step * this.blueprint.entranceFacing().getStepX(),
-            this.blueprint.entranceWorldZ() - step * this.blueprint.entranceFacing().getStepZ());
-         if (i >= 0 && usable[i]) { source = i; break; }
-      }
-      if (source < 0) source = nearestUsable(usable, this.blueprint.entranceWorldX(), this.blueprint.entranceWorldZ());
+      int source = entranceSource(usable);
+      int core = this.stairs == null ? -1 : this.stairs.ladder()
+         ? indexAt(this.stairs.minX() + 1, this.stairs.minZ())
+         : indexAt(this.stairs.minX() + (this.stairs.alongX() ? this.stairs.height() + 1 : 0),
+            this.stairs.minZ() + (this.stairs.alongX() ? 0 : this.stairs.height() + 1));
+      if (source < 0) source = core;
       if (source < 0) {
          return new Floor(passage, new boolean[area], new Direction[area], emptyRoomIds(area), List.of());
       }
       // A single connected circulation network follows the real polygon, not its bounding box.
       int[] parent = pathsFrom(source, usable);
+      // A setback can separate the entrance's projection from the surviving
+      // core. Upper-floor rooms must connect to the real vertical access.
+      if (core >= 0 && usable[core] && parent[core] == -2) {
+         source = core;
+         parent = pathsFrom(source, usable);
+      }
       passage[source] = true;
       if (this.stairs != null) {
          for (int i = 0; i < area; i++) {
@@ -374,6 +388,15 @@ public final class BuildingFloorPlan {
          case EAST -> x == width - 1;
          default -> false;
       };
+   }
+
+   private int entranceSource(boolean[] usable) {
+      for (int step = 1; step <= BuildingEntranceLayout.PASSAGE_DEPTH; step++) {
+         int i = indexAt(this.blueprint.entranceWorldX() - step * this.blueprint.entranceFacing().getStepX(),
+            this.blueprint.entranceWorldZ() - step * this.blueprint.entranceFacing().getStepZ());
+         if (i >= 0 && usable[i]) return i;
+      }
+      return nearestUsable(usable, this.blueprint.entranceWorldX(), this.blueprint.entranceWorldZ());
    }
 
    private int nearestUsable(boolean[] usable, int x, int z) {

@@ -65,6 +65,7 @@ public final class TellusOsmBuildingSource implements TellusCacheHandle {
    private final PmTilesRangeReader pmTilesReader;
    private final Object initLock = new Object();
    private final LoadingCache<TileKey, OsmBuildingTile> cache;
+   private final TellusBuildingHeightRasterSource heightRasters;
    private final Set<TileKey> pendingAsyncLoads;
    private final Set<TileKey> tileLoadFailures;
    private volatile int queryZoom = QUERY_ZOOM;
@@ -81,6 +82,7 @@ public final class TellusOsmBuildingSource implements TellusCacheHandle {
          .resolve("tellus/cache/map/buildings")
          .resolve(OvertureTileUrls.cacheNamespace(pmTilesUrl));
       this.pmTilesReader = PmTilesRangeReader.shared(pmTilesUrl, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, DIRECTORY_CACHE_ENTRIES);
+      this.heightRasters = TellusBuildingHeightRasterSource.loadConfigured();
       this.cache = CacheBuilder.newBuilder().maximumSize(MAX_CACHE_TILES).build(new CacheLoader<TileKey, OsmBuildingTile>() {
          public OsmBuildingTile load(TileKey key) {
             return TellusOsmBuildingSource.this.loadTile(key);
@@ -159,9 +161,32 @@ public final class TellusOsmBuildingSource implements TellusCacheHandle {
                }
             }
 
+            this.applyHeightRasters(features);
             return new BuildingQueryResult(features, hadCacheMiss);
          }
       }
+   }
+
+   private void applyHeightRasters(List<OsmBuildingFeature> features) {
+      if (!this.heightRasters.enabled() || features.isEmpty()) {
+         return;
+      }
+
+      for (int index = 0; index < features.size(); index++) {
+         OsmBuildingFeature feature = features.get(index);
+         // Resolve from every footprint, not a building-ID allowlist. A corrupt
+         // declared raster block propagates as an error instead of masquerading
+         // as an empty CNBH sample and silently falling back.
+         TellusBuildingHeightRasterSource.Resolved resolved = this.heightRasters.resolve(feature);
+         if (resolved != null) {
+            features.set(index, feature.withHeightMeters(resolved.heightMeters(), resolved.source(), resolved.cnbhCoverage()));
+         }
+      }
+   }
+
+   /** Counts actual footprint resolutions (not manifest entries or chunk repeats). */
+   public Map<String, Long> buildingHeightSourceStatistics() {
+      return this.heightRasters.statistics();
    }
 
    public List<OsmBuildingFeature> buildingsForArea(int minBlockX, int minBlockZ, int maxBlockX, int maxBlockZ, double worldScale, int marginBlocks) {

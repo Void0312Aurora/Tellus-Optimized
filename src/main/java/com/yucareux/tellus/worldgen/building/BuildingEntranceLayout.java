@@ -47,8 +47,6 @@ public final class BuildingEntranceLayout {
    }
 
    private static Placement choose(Grid grid, List<RoadFeature> roads, double scale, BiPredicate<Integer, Integer> blocked) {
-      boolean[] exterior = grid.floodExterior();
-      int[] components = grid.interiorComponents();
       List<Segment> segments = new ArrayList<>();
       for (RoadFeature road : roads) {
          if (road.mode() != RoadMode.NORMAL) continue;
@@ -56,6 +54,33 @@ public final class BuildingEntranceLayout {
             road.lonAt(i - 1) * EarthProjection.blocksPerDegree(scale), EarthProjection.latToBlockZ(road.latAt(i - 1), scale),
             road.lonAt(i) * EarthProjection.blocksPerDegree(scale), EarthProjection.latToBlockZ(road.latAt(i), scale)));
       }
+      return chooseProjected(grid, segments, blocked);
+   }
+
+   /** A road centerline segment already expressed in the same grid as the footprint. */
+   public record GridSegment(double x1, double z1, double x2, double z2) {
+      public GridSegment {
+         if (!Double.isFinite(x1) || !Double.isFinite(z1) || !Double.isFinite(x2) || !Double.isFinite(z2)) {
+            throw new IllegalArgumentException("nonfinite projected road segment");
+         }
+      }
+   }
+
+   /** Reuses the exterior flood, usable-interior and approach checks in a caller-owned grid. */
+   public static Placement chooseProjected(int minX, int maxX, int minZ, int maxZ,
+      BiPredicate<Integer, Integer> occupied, List<GridSegment> roads, BiPredicate<Integer, Integer> blocked) {
+      long width = (long)maxX - minX + 3, depth = (long)maxZ - minZ + 3;
+      if (width < 3 || depth < 3 || width > MAX_AREA || depth > MAX_AREA || width * depth > MAX_AREA) return null;
+      Grid grid = new Grid(minX - 1, maxX + 1, minZ - 1, maxZ + 1);
+      for (int z = minZ; z <= maxZ; z++) for (int x = minX; x <= maxX; x++) grid.set(x, z, occupied.test(x, z));
+      List<Segment> segments = new ArrayList<>();
+      for (GridSegment road : roads) segments.add(new Segment(road.x1(), road.z1(), road.x2(), road.z2()));
+      return chooseProjected(grid, segments, blocked);
+   }
+
+   private static Placement chooseProjected(Grid grid, List<Segment> segments, BiPredicate<Integer, Integer> blocked) {
+      boolean[] exterior = grid.floodExterior();
+      int[] components = grid.interiorComponents();
       Placement best = null;
       double bestScore = Double.POSITIVE_INFINITY;
       for (int z = grid.minZ + 1; z < grid.maxZ; z++) for (int x = grid.minX + 1; x < grid.maxX; x++) {

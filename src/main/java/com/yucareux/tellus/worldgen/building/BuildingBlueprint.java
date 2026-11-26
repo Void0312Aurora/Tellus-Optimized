@@ -157,6 +157,21 @@ public record BuildingBlueprint(
       };
    }
 
+   public int columnTopY(int worldX, int worldZ, int boundaryDistance, boolean boundary) {
+      int topY = this.roofTopY(worldX, worldZ, boundaryDistance);
+      if (boundary && usesParapet(this.profile.roofProfile())) {
+         topY += this.parapetHeight(boundaryDistance);
+      }
+      return topY;
+   }
+
+   public static boolean usesParapet(BuildingProfile.RoofProfile roofProfile) {
+      return switch (roofProfile) {
+         case FLAT, FLAT_PARAPET, FLAT_CROWN, FLAT_SKYLIGHT -> true;
+         default -> false;
+      };
+   }
+
    public int topYForFloor(int floorIndex, int worldX, int worldZ, int boundaryDistance) {
       if (floorIndex >= this.floorCount() - 1) {
          return this.roofTopY(worldX, worldZ, boundaryDistance);

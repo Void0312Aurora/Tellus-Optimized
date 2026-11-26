@@ -70,6 +70,26 @@ public final class TellusBuildingBlueprints {
          entrance == null ? 0 : 1);
    }
 
+   /** Bounds, entrance and floor predicate share the caller's grid: Cube-Net uses face U/V. */
+   public static BuildingBlueprint createInGrid(
+      String groupId, OsmBuildingFeature feature, BuildingProfile profile, long worldSeed,
+      int baseY, int floorY, int roofBaseY, int topY,
+      int minX, int maxX, int minZ, int maxZ, BuildingEntranceLayout.Placement entrance
+   ) {
+      Objects.requireNonNull(groupId, "groupId");
+      Objects.requireNonNull(feature, "feature");
+      Objects.requireNonNull(profile, "profile");
+      if (minX > maxX || minZ > maxZ) throw new IllegalArgumentException("invalid blueprint grid bounds");
+      long seed = mixSeed(worldSeed, feature.featureId(), groupId.hashCode());
+      BuildingStyle style = TellusBuildingStyles.resolveBuildingStyle(
+         profile, feature.metadata(), feature.areaSquareMeters(), maxX - minX + 1, maxZ - minZ + 1, seed);
+      boolean groundEntrance = entrance != null && profile.interiorsEnabled() && feature.minHeightMeters() <= 0;
+      return new BuildingBlueprint(groupId, seed, profile, style, baseY, floorY, roofBaseY, topY,
+         minX, maxX, minZ, maxZ, groundEntrance ? entrance.worldX() : minX,
+         groundEntrance ? entrance.worldZ() : minZ, groundEntrance ? entrance.facing() : Direction.NORTH,
+         groundEntrance ? 1 : 0);
+   }
+
    private static long mixSeed(long worldSeed, long featureId, long salt) {
       long seed = worldSeed ^ featureId * 341873128712L ^ salt * 132897987541L;
       seed ^= seed >>> 33;
