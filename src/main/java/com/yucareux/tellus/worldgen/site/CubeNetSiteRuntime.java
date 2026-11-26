@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Generator-owned canonical site components. Chunk envelopes only discover
@@ -34,6 +35,8 @@ public final class CubeNetSiteRuntime {
    private final int maxEntries, maxCells;
    private final Map<ComponentKey, Component> cache = new LinkedHashMap<>(16, .75F, true);
    private final Map<Alias, ComponentKey> aliases = new HashMap<>();
+   private final ConcurrentHashMap<SphereChunkAddress, Region> chunkRegions = new ConcurrentHashMap<>();
+   private static final int MAX_CHUNK_REGIONS = 4096;
    private long retainedCells, cacheHits, componentsPrepared, failures;
 
    @FunctionalInterface
@@ -51,7 +54,7 @@ public final class CubeNetSiteRuntime {
    public CubeNetSiteRuntime(TellusOsmSiteSource source, SphereWorldModel model, CubeNetLayout layout,
       double worldScale, long seed, SitePlan.Settings settings, InputsFactory factory) {
       this(source, model, layout, worldScale, seed, settings, factory, CubeNetSitePreparation.Limits.defaults(),
-         16, 1_048_576);
+         64, 2_097_152);
    }
 
    public CubeNetSiteRuntime(TellusOsmSiteSource source, SphereWorldModel model, CubeNetLayout layout,
@@ -76,9 +79,17 @@ public final class CubeNetSiteRuntime {
 
    public CubeNetSitePreparation.Limits limits() { return limits; }
 
-   /** Serialized preparation prevents duplicate in-flight construction of a component. */
-   public synchronized Region regionForChunk(SphereChunkAddress address) {
+   /** Lock-free chunk-region fast path; serialized preparation prevents duplicate in-flight construction. */
+   public Region regionForChunk(SphereChunkAddress address) {
       Objects.requireNonNull(address, "address");
+      Region cached = chunkRegions.get(address);
+      if (cached != null) return cached;
+      return computeRegionForChunk(address);
+   }
+
+   private synchronized Region computeRegionForChunk(SphereChunkAddress address) {
+      Region cached = chunkRegions.get(address);
+      if (cached != null) return cached;
       model.chartForChunk(address); // validates face and physical chunk extent
       CubeNetLayout.Face face = CubeNetLayout.Face.of(address.face());
       if (!source.enabled()) return new Region(face, List.of());
@@ -93,11 +104,18 @@ public final class CubeNetSiteRuntime {
          throw unavailable("INCOMPLETE_COVERAGE", "chunk discovery has incomplete selected-tag source coverage");
       }
       Map<ComponentKey, Component> selected = new LinkedHashMap<>();
+      boolean allRetained = true;
       for (OsmSiteFeature candidate : query.features()) {
          Component component = componentFor(face, candidate);
          selected.putIfAbsent(component.key(), component);
+         if (!cache.containsKey(component.key())) allRetained = false;
       }
-      return new Region(face, selected.values().stream().map(Component::overlay).toList());
+      Region region = new Region(face, selected.values().stream().map(Component::overlay).toList());
+      if (allRetained) {
+         if (chunkRegions.size() >= MAX_CHUNK_REGIONS) chunkRegions.clear();
+         chunkRegions.put(address, region);
+      }
+      return region;
    }
 
    public Region regionForCell(int face, int u, int v) {
@@ -143,6 +161,7 @@ public final class CubeNetSiteRuntime {
             ComponentKey first = cache.keySet().iterator().next();
             Component removed = cache.remove(first); retainedCells -= removed.overlay().cellCost();
             aliases.entrySet().removeIf(e -> e.getValue().equals(first));
+            chunkRegions.clear();
          }
       }
       return created;
@@ -157,7 +176,7 @@ public final class CubeNetSiteRuntime {
       return new SiteUnavailableException(code, source.revision(), reason);
    }
 
-   public synchronized void clear() { cache.clear(); aliases.clear(); retainedCells = 0; }
+   public synchronized void clear() { cache.clear(); aliases.clear(); chunkRegions.clear(); retainedCells = 0; }
    public synchronized int cachedComponents() { return cache.size(); }
    public synchronized long cachedCells() { return retainedCells; }
    public synchronized Map<String, Long> statistics() {
@@ -199,6 +218,10 @@ public final class CubeNetSiteRuntime {
       public void requireVerticalRange(int minY, int maxYExclusive) {
          if (minY >= maxYExclusive) throw new IllegalArgumentException("empty site vertical range");
          for (var overlay : overlays) overlay.requireVerticalRange(minY, maxYExclusive);
+      }
+      public boolean hasEarthworkAt(int u, int v) {
+         for (var overlay : overlays) if (overlay.earthworkOwnerAt(u, v) != null) return true;
+         return false;
       }
       public int groundYAt(int u, int v, int naturalY) {
          CubeNetSiteOverlay owner = null;
