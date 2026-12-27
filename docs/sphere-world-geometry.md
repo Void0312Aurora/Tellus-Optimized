@@ -1,13 +1,17 @@
 # Spherical world geometry
 
-`SphereWorldModel` is the new canonical geometry kernel for the global-world
-design. It is intentionally separate from the existing `GlobalMapModel`, which
-still serves the current Tellus/Mercator generator path.
+`SphereWorldModel` is the canonical geometry kernel for the spherical
+generators. It is intentionally separate from `GlobalMapModel`, which
+serves the projected Tellus Earth generator.
 
-**Runtime status:** the Fabric `tellus:sphere_face` prototype now uses the
-versioned conformal cubed-sphere mapping
-`rancic-ccam30-double-v1`. The previous equiangular path remains available only
-for comparison in the standalone geometry harness.
+**Runtime status:** Fabric 1.20.1's distinct
+[`tellus:sphere_face`](sphere-face-generator.md) and
+[`tellus:cube_net`](cube-net-generator.md) paths use the versioned conformal
+cubed-sphere mapping `rancic-ccam30-double-v1`. The previous equiangular
+mapping remains a geometry comparison, not a compatible alternative for
+these saved generator configurations. The implementation notes below describe
+the six-dimension Sphere-Face route; Cube-Net has its own single-Level atlas
+and seam contracts.
 
 The spherical model has four rules:
 
@@ -50,7 +54,8 @@ direction. The prototype and its limits are described in
 The existing `tellus:earth` generator still uses projected block coordinates.
 The face prototype is selected explicitly by a dimension configuration; it does
 not change existing Earth saves. Source-cache tests use synthetic fixtures, and
-a separate headless scale-1 run has now checked real DEM generation and saving.
+an earlier headless scale-1 run checked real DEM generation and saving; see
+the [historical Sphere-Face validation](sphere-face-generator.md#validation).
 
 Fabric 1.20.1 now also connects six explicitly grouped face dimensions with
 `SphereFaceRuntime`. Continuous chart transitions preserve fractional spherical

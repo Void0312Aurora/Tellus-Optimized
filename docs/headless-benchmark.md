@@ -21,6 +21,11 @@ For isolated generator tests on Fabric 1.20.1, the runner accepts `--run-dir`,
 benchmark in that dimension and records the generator class, dimension, Git
 revision, and whether the worktree contained uncommitted changes. The explicit
 run directory keeps these tests separate from the regular save and cache.
+**Always choose a disposable `--run-dir` separate from all templates and
+ordinary saves**: the runner replaces its `world` and, unless `--reuse-cache`
+is given, removes its `tellus` directory before generation. Without this option it operates
+on the ordinary `mc1201/run` directory. `--keep-world` only preserves the
+copied world after the run; it does not protect an existing run/world.
 
 For the six-face runtime smoke check, use a new template with a datapack made by
 `tools/create_sphere_datapack.py`, and pass `--sphere-check-planet tellus:earth`
@@ -53,6 +58,7 @@ The batch runner is:
 python3 tools/run_headless_benchmark.py \
   --world-template /path/to/Tellus-world-template \
   --cache-template /path/to/prewarmed/tellus/cache \
+  --run-dir build/benchmark-runs/serial-r1 \
   --chunk-x 54914 --chunk-z -360480 --radius 1 \
   --workers 1 --heap 8g --label serial-r1
 ```
@@ -63,6 +69,7 @@ Run the parallel candidate against the same world and the same cache snapshot:
 python3 tools/run_headless_benchmark.py \
   --world-template /path/to/Tellus-world-template \
   --cache-template /path/to/prewarmed/tellus/cache \
+  --run-dir build/benchmark-runs/parallel44-r1 \
   --chunk-x 54914 --chunk-z -360480 --radius 1 \
   --workers 44 --parallel --heap 8g --label parallel44-r1
 ```
@@ -77,12 +84,13 @@ not a default setting.
 The script copies the world template, clears the previous Tellus cache by
 default, copies the supplied cache template, starts `:mc1201:runServer`, sends
 the command over standard input, captures the server log, and writes the Git revision and test settings into
-the result JSON. It never modifies the
+the result JSON. With a separate run directory, it does not modify the
 world template. `--reuse-cache` is available for a deliberate warm-cache run;
 it should not be mixed with cold-cache results.
 
-The first local controlled sample used the same template, cache snapshot,
-coordinate, heap, and server settings:
+The following historical controlled sample predates the current focused
+checkout. It used the same template, cache snapshot, coordinate, heap, and
+server settings:
 
 | Case | Area | Parallel setting | Elapsed |
 |---|---:|---:|---:|

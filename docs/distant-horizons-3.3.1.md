@@ -1,11 +1,11 @@
-# Distant Horizons 3.3.1 integration
+# Distant Horizons 3.3.1 integration record
 
-> The multi-version matrix below describes the separately maintained Distant Horizons fork and its historical integration checks. The current Tellus checkout builds Fabric 1.20.1 only, and no new multi-version DH acceptance is claimed here.
+> Historical 3.3.1 integration and validation record. The current Tellus checkout builds Fabric 1.20.1 only, references the separate `3.3.4-tellus.1` release, and does not claim that the tests below were rerun for that release. See the [current compatibility/build notes](../compat/distant-horizons/README.md) and [Cube-Net status](cube-net-integration-status.md) for the actual supported generation paths.
 
-The Tellus fork is now based on upstream **3.3.1**, with release version
-`3.3.1-tellus.1` and API **7.1.0**. It supports Fabric on Minecraft 1.20.1, 1.21.1,
+At the time of this integration the Tellus DH fork was based on upstream
+**3.3.1**, with release version `3.3.1-tellus.1` and API **7.1.0**. It supported Fabric on Minecraft 1.20.1, 1.21.1,
 1.21.11, 26.2, and 26.3; Forge on 1.20.1; and NeoForge on the other four versions.
-Use the updated Tellus 0.8.4 companion jar with the matching DH jar.
+The companion build in that test matrix was Tellus 0.8.4.
 
 ## Upstream improvements retained
 
@@ -68,7 +68,7 @@ No terrain sampling resolution, tree/building detail, water behavior, noise,
 or quality setting was reduced. These changes avoid repeated work and waiting;
 they do not establish a measured FPS or terrain-throughput improvement.
 
-## Validation
+## Historical validation
 
 - All ten DH jars build, and all 80 API/core tests pass.
 - The complete Tellus build covers 5,768 test cases: zero failures/errors and
@@ -92,9 +92,10 @@ Both loaders use the same completed source cache for the managed-path comparison
 
 ## Builds and sources
 
-The versioned source patches and build/verification tools live in
-[`compat/distant-horizons`](../compat/distant-horizons/README.md). The patches
-apply to the exact upstream 3.3.1 revisions recorded there.
+The versioned 3.3.1 source patches and build/verification tools live in
+[`compat/distant-horizons`](../compat/distant-horizons/README.md). The 3.3.1
+patches apply to the exact upstream revisions recorded there; the separately
+retained 3.3.4 packaging fix does not make those tools a 3.3.4 build recipe.
 
 Install only the jar matching the Minecraft version and loader; replacing the old
 jar avoids loading two versions of the same mod.

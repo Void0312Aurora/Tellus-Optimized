@@ -2,6 +2,8 @@
 
 > Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
 
+本页原始 dual-version 结果保持不变；当前仅构建 mc1201。当前回归选择已收口为 106 类，见[现行重放入口](../mc1201-themed-delivery-20261110/README.md)，不能把这里原始 108 类 / 656 项统计冒充新的当前测试数量。后续望江水位、地形与 DH 特征问题的结案另见[望江记录](../cube-net-wangjiang-acceptance-20261111/README.md)。
+
 ## 范围与状态
 
 本轮按用户的全球旅行工程口径：高程/地貌、地表环境、植被和实际使用组合。沿用已经通过的真实新区块生成、物化、原生保存、独立进程重启和回退结论，不把特定样本缺失改写成整条生成链未验收。这里增加的是**本轮新行为的回归和原生设置核对**。
@@ -25,7 +27,7 @@
 
 此前“Cube 缺少 Earth 的可选 DEM 能力”是误判。当前 [EarthGeneratorSettings](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/worldgen/EarthGeneratorSettings.java) 的 `DemSelection` 构造、自动、手动、未知 ID 均强制归一到 Mapterhorn（兼容 ID `terrarium`），海底使用 OpenWaters。[新增回归](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/test/java/com/yucareux/tellus/world/data/elevation/TellusCanonicalDemSelectionTest.java)对实际 Earth/GeoPoint sampler 的既有缓存路由、陆地覆盖、海底来源和未知行为作验证。没有新增虚假的 DEM 开关/provider，也没有为此改变已验收的地形采样算法。
 
-## 当前跨面旅行组合
+## 当时跨面旅行组合（2026-11-10）
 
 - **Fabric 1.20.1**：完整 prepare/remote cache/with-light packets/light/Indigo 或 Sodium mesh/commit 链已存在。服务端和客户端等待相同半径完整方形 packets；没有发现移除 packet gate 的依据，本轮保留。M11 缺当前逐帧录屏证据，继续 open；不因此撤销已有服务端生成/保存验收。
 - **Fabric 1.21.1**：服务端生成与 runtime 已接入，但客户端没有 Cube receivers/staging/render 闭环，apron edit lifecycle 也未完整移植。`readyForStaging=true` 是 stub 而非实际编辑就绪证明。这是真实代码缺口，当前走 vanilla teleport fallback，不能称为原子零 hold。不是加一行 receiver 就完成的修正；本轮没有冒充已完成完整客户端移植。
@@ -33,12 +35,12 @@
 
 ## 本轮验证
 
-| 检查 | 当前结果 | 原始证据 |
+| 检查 | 历史实测结果（2026-11-10） | 原始证据 |
 |---|---|---|
 | Fabric 1.20.1 扩展回归 | **656/656**，108 类，失败/错误/跳过均 0。复用前轮629项并新增27项。 | [统计](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-travel-parity-20261110/final/mc1201/regression.json)、[日志](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-travel-parity-20261110/final/mc1201/regression.log)、[原始XML](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-travel-parity-20261110/final/mc1201/regression-xml.zip)。 |
 | Fabric 1.21.1 扩展回归 | **647/647**，102 类，失败/错误/跳过均 0。复用前轮620项并新增27项。 | [统计](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-travel-parity-20261110/final/mc1211/regression.json)、[日志](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-travel-parity-20261110/final/mc1211/regression.log)、[原始XML](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-travel-parity-20261110/final/mc1211/regression-xml.zip)。 |
-| 新导出严格列清单 | **13,824 列、42,246,144 block states，0 差异**；实际原生调用重导出，不是只重放历史文件。 | [当前v2门](final/strict-travel-parity.json)、[新原始清单](final/fresh-parity-manifests.zip)。 |
-| 七个原始 Earth/Cube biome cases | **7/0**；bare/BWh 两侧均 desert。 | [当前v2门](final/strict-travel-parity.json)为1.20.1 actual manifest；1.21.1 区域 provider 由六面原生规则测试覆盖，不混称其也导出同一份清单。 |
+| 新导出严格列清单 | **13,824 列、42,246,144 block states，0 差异**；实际原生调用重导出，不是只重放历史文件。 | [travel-v2严格结果](final/strict-travel-parity.json)、[新原始清单](final/fresh-parity-manifests.zip)。 |
+| 七个原始 Earth/Cube biome cases | **7/0**；bare/BWh 两侧均 desert。 | [travel-v2严格结果](final/strict-travel-parity.json)为1.20.1 actual manifest；1.21.1 区域 provider 由六面原生规则测试覆盖，不混称其也导出同一份清单。 |
 | 历史材料保留 | 原 13,824/0、7/1 的旧清单显式 `historical-v1` 重放 PASS，文件未重写。 | [历史重放](final/historical-replay.json)，原始旧 bare 差异仍保留。 |
 | Python 控制器 | 8 comparator、14 既有 native、3 datapack、2 新 smoke admission，共 **27/27**。 | [8项](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-travel-parity-20261110/final/parity-controller-tests.log)、[14项](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-travel-parity-20261110/final/native-controller-tests.log)、[3项](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-travel-parity-20261110/final/datapack-tests.log)、[2项](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-travel-parity-20261110/final/travel-controller-tests.log)；不冒充实际 native phases。 |
 | 真实新设置生成/独立重启 | **两版均 PASS**，各两次串行真实服务器启动/退出；完整 payload、保存设置、stored-LevelStem 和 immutable source 检查通过。 | [1201报告](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-travel-parity-20261110/final/mc1201/travel-smoke.json)、[1211报告](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-travel-parity-20261110/final/mc1211/travel-smoke.json)。 |

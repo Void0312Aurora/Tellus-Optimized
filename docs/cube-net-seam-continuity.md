@@ -1,6 +1,25 @@
-# Cube-net seam continuity plan
+# Cube-Net seam continuity: October 2026 design and experiments
 
-## Current diagnosis
+> Historical design and experimental sequence, 2026-10-18 to 2026-10-20.
+> The original fixtures, limits and measured observations below describe that
+> stage of the implementation, not a current acceptance run.
+
+The active Fabric 1.20.1 runtime retains the one-Level canonical ownership and
+derived native apron model. A world's apron width is fixed at creation; the
+current default is five chunks, and the staging coverage depends on effective
+client view and server simulation distances, not the two-chunk/3×3 proof
+fixtures described below. Refer to the
+[current generator configuration](cube-net-generator.md#configure-the-apron-before-creating-a-test-world)
+and its automated contract checks. Sodium-specific native staging now has
+a version gate; unsupported Sodium versions fail closed. Subsequent
+Indigo/Sodium/Iris/DH evidence has separate scopes and limitations in the
+[client acceptance record](cube-net-client-acceptance.md) and
+[acceptance matrix](validation/cube-net-acceptance-matrix-20261106/README.md).
+M11 exact frame-by-frame zero-hold continuity remains open. The original
+protocol design, work order and trial results are retained here to explain
+the seam constraints and decisions; they are not a new implementation plan.
+
+## Initial diagnosis (2026-10-18)
 
 The cube-net runtime keeps one ordinary Minecraft `Level` and one planar
 `ChunkPos` space. A cut seam therefore has two distinct engine locations even
@@ -45,7 +64,7 @@ both directions for the tested chest path; arbitrary entity ownership and
 general neighbour-update behavior still need broader acceptance beyond the
 moving-arrow and redstone fixtures below.
 
-## Required transition protocol
+## Original transition protocol design
 
 Treat a cut crossing as one versioned transition rather than as an ordinary
 teleport:
@@ -107,7 +126,7 @@ must have disjoint planar ownership, so the client cannot receive two meshes
 for the same engine position. A future LOD path must apply the same seam map
 before it adds any distant proxy geometry.
 
-## Next implementation order
+## Historical implementation order
 
 1. **Reuse audit complete:** the community reference and the Tellus-specific
    boundary are recorded in [the reuse audit](cube-net-reuse-audit.md).

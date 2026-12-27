@@ -2,6 +2,8 @@
 
 > Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
 
+Current checkout: only Fabric 1.20.1 is built. The supported native loader still selects UNIFIED by default and keeps explicit startup LEGACY rollback. The historical 1.21.1 observations and serial cohort sizes below remain evidence from the original source snapshots, not the supported targets or current run counts. Unwired generic prototypes were removed in [c180cef](https://github.com/Void0312Aurora/Tellus-Optimized/commit/c180cef28e0a6632bba78c4e857677874643f3cf); this is not removal of native Minecraft persistence or stage ownership.
+
 ## Result
 
 The requested production migration gates are complete for **mc1201 / mc1211**. Their real loader bootstrap now selects `UNIFIED` without a JVM mode flag. Explicit `-Dtellus.worldgen.pipeline=legacy` restores the legacy generation/lifecycle route at the next startup, with no stored-format migration. Standalone construction stays explicit/legacy until the supported native bootstrap runs; other Minecraft release profiles are not promoted.

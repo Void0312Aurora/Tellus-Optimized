@@ -17,7 +17,7 @@ FULL chunk and cache. No synthetic sampler or replacement region writer was used
 | Source world/cache unchanged | yes | yes |
 | Native copied-world DataVersion | 3465 | 3465 → 3955 |
 
-`validation.json` asserts these observations and hashes the raw artifacts.
+[`validation.json`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/round68-live-lifecycle/validation.json) asserts these observations and hashes the raw artifacts.
 Each version archives the actual capture/verify reports, expected native SNBT,
 server logs and source manifests. The probe invokes same-tick normal shutdown
 after its PASS report to prevent scheduled-delay drift between snapshot and
@@ -36,4 +36,4 @@ is compared. Chest inventory and the real water block are independently checked.
 
 This removes the nonempty single-chunk live persistence evidence gap. It is not
 acceptance of a process-killed multi-chunk journal, uncontrolled save writers,
-new GIS generation coverage or default lifecycle rollout.
+new GIS generation coverage or default lifecycle rollout at that stage. Later [native crash recovery](../native-crash-recovery/README.md) and [native runtime default acceptance](../native-runtime-default/README.md) separately accepted the corresponding native gates. This Round68 result remains a bounded historical single-chunk test.

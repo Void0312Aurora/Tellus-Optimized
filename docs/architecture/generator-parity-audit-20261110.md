@@ -1,6 +1,6 @@
 # Tellus 自定义生成器与原生功能迁移审计
 
-> Historical validation/status, not a fresh acceptance result. Other-version results and archived raw artifacts refer to [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); the active checkout builds only Fabric 1.20.1.
+> **历史审计（2026-11-10）**：下文的分支、缺陷、双版本验收和后续工作均描述当时的源码与验收范围，并非当前分支的新运行结果。A1–A3 为初审缺陷，初始源码链接保留修复前快照；当天补齐结果另见原验证记录。完整历史证据可查 [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation)。当前仅构建 Fabric 1.20.1，已完成项与后续验收分别见 [Cube-Net 当前开发状态](../cube-net-integration-status.md) 和 [生成器实现状态](deferred-workstreams-status.md)。
 
 日期：2026-11-10，Asia/Shanghai。方式：源码、Git 对照、留存原始验收材料核验、离线门禁与最小坐标算式复现。
 
@@ -66,7 +66,7 @@
 
 真实 loader bootstrap 后无参数默认走统一链；standalone 构造在未 bootstrap 时仍保持 legacy。默认切换指既有生成器内部链路，不是把所有世界 preset 自动改成 Cube-Net。
 
-[最新默认验收](../validation/native-runtime-default/README.md#L5-L23)记录了双版本：三类生成器解码/attach/tick/stop、无 flag 的 Cube 新生成 A/B、同一世界 default reload/save，以及显式 legacy 重启回滚。
+[当时最新默认验收](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/native-runtime-default/README.md#L5-L23)记录了双版本：三类生成器解码/attach/tick/stop、无 flag 的 Cube 新生成 A/B、同一世界 default reload/save，以及显式 legacy 重启回滚。
 
 回滚参数：
 
@@ -81,12 +81,12 @@ mode 在生成器构造时确定，不支持运行中热切换。无需转换既
 | 项目 | 已有验收 | 严格边界 |
 |---|---|---|
 | 表面、高程/水/地层、Cube flow/badlands、biome volume、地下规则、积雪 | 真实生产 callsite 已使用共享 kernel/provider/writer 或共享规则；有完整受控引擎入口对照 | 不代表所有特征都已转换成统一逐格 FeaturePlan；Earth 仍复用原生 section writer 与 detail helpers |
-| 完整受控生成对照 | 每版 Cube 24 chunks/2,359,296 states；Sphere 18/1,769,472；Earth fill 135,168；含 biome/heightmap/markers/source trace | controlled inputs，不是独立全球 GIS 正确性 oracle；[生产验收](../validation/unified-native-production/README.md#L13-L24) |
-| 真实 GIS 新区块生成/保存 | 每版本一个此前不存在的 canonical Cube chunk；1,040,384 blocks、16,256 biome cells、完整 native NBT 一致 | 旧对照是 `80dd37ba`；只排除 LastUpdate/InhabitedTime；不是 Earth↔Cube 全功能比较；[默认验收](../validation/native-runtime-default/README.md#L35-L45) |
+| 完整受控生成对照 | 每版 Cube 24 chunks/2,359,296 states；Sphere 18/1,769,472；Earth fill 135,168；含 biome/heightmap/markers/source trace | controlled inputs，不是独立全球 GIS 正确性 oracle；[生产验收](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/unified-native-production/README.md#L13-L24) |
+| 真实 GIS 新区块生成/保存 | 每版本一个此前不存在的 canonical Cube chunk；1,040,384 blocks、16,256 biome cells、完整 native NBT 一致 | 旧对照是 `80dd37ba`；只排除 LastUpdate/InhabitedTime；不是 Earth↔Cube 全功能比较；[默认验收](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/native-runtime-default/README.md#L35-L45) |
 | 非默认海平面 Codec | height_offset=76，运行时 sea=88，存档 sea_level=76；三独立启动、两次 stored-LevelStem reload 稳定 | 修复重复存档漂移，保留旧 decoder 语义；[海平面验收](../validation/native-sea-offset-restart/README.md) |
 | 非空原生生命周期 | 真实箱子/3 diamonds、block tick、fluid tick、重复 postprocessing markers，经 native save/fault rollback/restart 保留 | 已超越纯 NBT 契约；[Round68](../validation/round68-live-lifecycle/README.md) |
 | 双区块 crash recovery | 真正部分发布后 JVM halt；QUARANTINED 故障启动、prepareLevels 前恢复、二次重启保留原始 NBT | 适用于已有 unloaded FULL chunk；不是活跃 loaded chunk 替换或断电耐久性；[crash gate](../validation/native-crash-recovery/README.md) |
-| native 生命周期挂接 | Earth deferred tick 经实际 adapter，在原 tick 位置恰好一次；stop detach 清空 registry | Earth unload 为 probe 显式派发，非自然卸载有内容 Earth chunk；Earth/Sphere family fixture 没有生成其真实地形；[边界](../validation/native-runtime-default/README.md#L25-L33) |
+| native 生命周期挂接 | Earth deferred tick 经实际 adapter，在原 tick 位置恰好一次；stop detach 清空 registry | Earth unload 为 probe 显式派发，非自然卸载有内容 Earth chunk；Earth/Sphere family fixture 没有生成其真实地形；[边界](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/native-runtime-default/README.md#L25-L33) |
 
 正常 MC 保存仍由 ChunkSerializer/ChunkMap 负责；显式 NativeChunkPersistence 事务接口与 startup recovery 不是“每个普通区块都会走的新存储引擎”。跨邻区块原子装饰、外部 region writers、活跃区块批替换、power-loss durability 均不属于已接受范围。
 
@@ -96,8 +96,8 @@ mode 在生成器构造时确定，不支持运行中热切换。无需转换既
 
 双版本 `cubeNetStructureCollides` 存在相同问题：
 
-- [mc1201:1869–1896](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java#L1869-L1896)。
-- [mc1211:1882–1909](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java#L1882-L1909)。
+- [mc1201:1869–1896](https://github.com/Void0312Aurora/Tellus-Optimized/blob/543eb1ede435b748e962d136de9db9768170aadf/mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java#L1869-L1896)。
+- [mc1211:1882–1909](https://github.com/Void0312Aurora/Tellus-Optimized/blob/543eb1ede435b748e962d136de9db9768170aadf/shared/mc1211/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java#L1882-L1909)。
 
 `SphereChunkAddress.blockX()/blockZ()` 已经返回 `chunkX/chunkZ * 16`，见 [model:694–700](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/worldgen/global/SphereWorldModel.java#L694-L700)。碰撞代码再次乘以 `16L`，且将 face-local 位置与结构的 engine-planar BoundingBox 直接取交，再交给期望 face-local bounds 的 rasterizer。
 
@@ -113,15 +113,15 @@ mode 在生成器构造时确定，不支持运行中热切换。无需转换既
 
 ### A2 / 功能缺口：海底神殿完整适配尚未迁入 Cube-Net
 
-[Earth:12271–12363](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/worldgen/EarthChunkGenerator.java#L12271-L12363)具有深度、海洋比例、核心区水深检查和 sea-level offset 调整；Cube `createStructures` 只执行 surface filter、OSM collisions、underground retarget，见 [Cube:1777–1786](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java#L1777-L1786)。
+[Earth:12271–12363](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/worldgen/EarthChunkGenerator.java#L12271-L12363)具有深度、海洋比例、核心区水深检查和 sea-level offset 调整；Cube `createStructures` 只执行 surface filter、OSM collisions、underground retarget，见 [Cube:1777–1786](https://github.com/Void0312Aurora/Tellus-Optimized/blob/543eb1ede435b748e962d136de9db9768170aadf/mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java#L1777-L1786)。
 
-[结构 parity 文档:9–17](../cube-net-structure-parity.md#L9-L17)也明确 monument deferred。启用结构开关不等于迁入了该结构的原生地形适配规则。
+[修复前结构 parity 文档:9–17](https://github.com/Void0312Aurora/Tellus-Optimized/blob/1c35ccbb2441fd146ceb28ee35700f684dec8ed3/docs/cube-net-structure-parity.md#L9-L17)也明确 monument deferred。启用结构开关不等于迁入了该结构的原生地形适配规则。
 
 通过读取本地 upstream/main 对象确认，这些 Earth 方法本来就存在于原生基线（upstream EarthChunkGenerator 的 adjustOceanMonumentStarts 从第11903行开始），不是我们重构后新增的验收条件。
 
 ### A3 / 行为差异：地下结构深度与重定位条件简化
 
-[Cube:1794–1835](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java#L1794-L1835)统一用 fixed target depth 42/30/92/72，并按采样最低地表 fit。
+[Cube:1794–1835](https://github.com/Void0312Aurora/Tellus-Optimized/blob/543eb1ede435b748e962d136de9db9768170aadf/mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java#L1794-L1835)统一用 fixed target depth 42/30/92/72，并按采样最低地表 fit。
 
 [Earth:12063–12268](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/worldgen/EarthChunkGenerator.java#L12063-L12268)具有 ocean/tooShallow/terrain-shell 条件，以及由 world seed/坐标决定的随机深度，例如 stronghold `42 + random(17)`、ancient city `92 + random(29)`、trial chambers `72 + random(25)`，矿井有 normal/mesa 不同规则。两者有基础放置能力，但不是规则完全等价。
 
@@ -133,13 +133,13 @@ mode 在生成器构造时确定，不支持运行中热切换。无需转换既
 
 ### A5 / 范围差异：Sphere-Face 不等于完整 Earth 或完整 Cube-Net
 
-[Sphere:386–399](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/mc1201/src/main/java/com/yucareux/tellus/worldgen/SphereFaceChunkGenerator.java#L386-L399)中的 carvers/decoration 为记录空阶段，spawnOriginalMobs/createStructures/createReferences 也为空；六面 datapack 使用 fixed plains，见 [sphere 工具:40–48](../../tools/create_sphere_datapack.py#L40-L48)。
+[Sphere:386–399](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/mc1201/src/main/java/com/yucareux/tellus/worldgen/SphereFaceChunkGenerator.java#L386-L399)中的 carvers/decoration 为记录空阶段，spawnOriginalMobs/createStructures/createReferences 也为空；六面 datapack 使用 fixed plains，见 [sphere 工具:40–48](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/tools/create_sphere_datapack.py#L40-L48)。
 
 若其产品定位仍是基础球面实验/地形基线，这是保留的设计；若将它承诺为完整 Tellus 球面世界，上述项目就是尚未迁移的功能。应与主推 Cube-Net 路径分别验收。
 
 ### A6 / 设置覆盖：已有扩展，但不是完整 EarthGeneratorSettings
 
-不能沿用旧文档声称 Cube 的出生经纬度或陆地/海底高度倍率仍未接入：[Cube settings:89–93](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/worldgen/CubeNetBiomeSource.java#L89-L93)、[Codec:194–198](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/worldgen/CubeNetBiomeSource.java#L194-L198)均已有字段，生成器读取并应用；[initial spawn mixin:24–34](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/shared/pre-26/src/main/java/com/yucareux/tellus/mixin/MinecraftServerInitialSpawnMixin.java#L24-L34)实际应用 Cube spawn。
+不能沿用旧文档声称 Cube 的出生经纬度或陆地/海底高度倍率仍未接入：[Cube settings:89–93](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/worldgen/CubeNetBiomeSource.java#L89-L93)、[Codec:194–198](https://github.com/Void0312Aurora/Tellus-Optimized/blob/543eb1ede435b748e962d136de9db9768170aadf/src/main/java/com/yucareux/tellus/worldgen/CubeNetBiomeSource.java#L194-L198)均已有字段，生成器读取并应用；[initial spawn mixin:24–34](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/shared/pre-26/src/main/java/com/yucareux/tellus/mixin/MinecraftServerInitialSpawnMixin.java#L24-L34)实际应用 Cube spawn。
 
 仍应逐项区分：
 
@@ -157,7 +157,7 @@ mode 在生成器构造时确定，不支持运行中热切换。无需转换既
 
 ### A8 / 输入与性能：有限真实样本不证明全场景等价
 
-真实 A/B 固定一个 Cube chunk/version，要求相同 settled detail inputs：115 buildings、79 roads、8 water features、0 road areas。初始 mc1211 cold-input 对照曾差 448 个建筑方块，失败证据已保留，后续一致输入后通过；见 [生产验收:26–43](../validation/unified-native-production/README.md#L26-L43)。
+真实 A/B 固定一个 Cube chunk/version，要求相同 settled detail inputs：115 buildings、79 roads、8 water features、0 road areas。初始 mc1211 cold-input 对照曾差 448 个建筑方块，失败证据已保留，后续一致输入后通过；见 [生产验收:26–43](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/unified-native-production/README.md#L26-L43)。
 
 这支持“相同实际输入下新旧链路等价”，不支持“任意冷缓存/网络时间线下世界所有结果都相同”。其观测耗时也不是性能等价：旧约14–15秒、新约33–35秒，非受控 benchmark，需独立性能实验后定性。
 
@@ -170,11 +170,11 @@ mode 在生成器构造时确定，不支持运行中热切换。无需转换既
 | Forge 1.20.1 / NeoForge 1.21.1 | 入口仍只注册 Earth；共享代码存在不等于 Cube/Sphere 产品入口可用 |
 | Fabric/NeoForge 1.21.11、26.2、26.3 | 原生项目构建目标存在，但自定义 Cube/Sphere 注册/runtime 没有相同覆盖；不属于本轮双版本迁移验收 |
 
-证据：[mc1201 entry:34–67](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/mc1201/src/main/java/com/yucareux/tellus/Tellus.java#L34-L67)、[mc1211 entry:42–84](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5663edad2d7848351e483d6f42d5d2b941d33601/mc1211/src/main/java/com/yucareux/tellus/Tellus.java#L42-L84)、[mc1211 client](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5663edad2d7848351e483d6f42d5d2b941d33601/mc1211/src/client/java/com/yucareux/tellus/TellusClient.java)、[mc1211 apron helper:9–35](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetApronChunkSync.java#L9-L35)。特别是 1211 `readyForStaging` 目前直接返回 true，不能将它当作完整编辑覆盖层就绪证明。
+证据：[mc1201 entry:34–67](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/mc1201/src/main/java/com/yucareux/tellus/Tellus.java#L34-L67)、[mc1211 entry:42–84](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5663edad2d7848351e483d6f42d5d2b941d33601/mc1211/src/main/java/com/yucareux/tellus/Tellus.java#L42-L84)、[mc1211 client](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5663edad2d7848351e483d6f42d5d2b941d33601/mc1211/src/client/java/com/yucareux/tellus/TellusClient.java)、[mc1211 apron helper:9–35](https://github.com/Void0312Aurora/Tellus-Optimized/blob/543eb1ede435b748e962d136de9db9768170aadf/shared/mc1211/src/main/java/com/yucareux/tellus/worldgen/CubeNetApronChunkSync.java#L9-L35)。特别是 1211 `readyForStaging` 目前直接返回 true，不能将它当作完整编辑覆盖层就绪证明。
 
 Cube [datapack 工具](../../tools/create_cube_net_datapack.py)已新增 `--minecraft-version 1.20.1|1.21.1`（默认兼容 1.20.1），分别写入 pack_format 15/48，并输出三个旅行设置。Sphere 工具仍固定基础模式的原 metadata，不在本轮产品主线修正范围。
 
-客户端 [现有验收矩阵:41–53](../validation/cube-net-acceptance-matrix-20261106/README.md#L41-L53)仍记录 M4 GeoTP、M8 shader、M10 DH direct 尚待验收，M11 zero-hold open；这些记录本轮没有重新执行。
+客户端 [当时验收矩阵:41–53](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-acceptance-matrix-20261106/README.md#L41-L53)仍记录 M4 GeoTP、M8 shader、M10 DH direct 尚待验收，M11 zero-hold open；这些记录本轮没有重新执行。
 
 ## 7. 本轮实际执行与验证范围
 
@@ -203,6 +203,6 @@ python -B tools/tellus_parity_compare.py --columns-left docs/validation/round59-
 
 ## 9. 文档时序纠偏
 
-当前默认接入的权威是 [最新默认验收](../validation/native-runtime-default/README.md)与 [deferred status 顶部](deferred-workstreams-status.md#L3-L9)及其对应源码。较早 validation README 的“legacy default”、generic runtime manager 的默认 disabled、旧迁移计划中的待办，是阶段历史或另一显式 API 的语义。
+当时默认接入的依据是 [默认验收原记录](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/native-runtime-default/README.md) 与 [deferred status 原文:3–9](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/architecture/deferred-workstreams-status.md#L3-L9) 及其对应源码。较早 validation README 的“legacy default”、generic runtime manager 的默认 disabled、旧迁移计划中的待办，是阶段历史或另一显式 API 的语义。
 
-[旧生成器审计:126–128](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-tellus-generation-audit-20261103/README.md#L126-L128)关于跨面外挑几何未迁移的表述也已被 [生成器当前说明:248–254](../cube-net-generator.md#L248-L254)描述的 seam replay 更新；应按实际源码追踪，而非把所有历史剩余问题拼成当前待办。反向地，“完整机制接入”也不能覆盖本文指出的结构、设置和版本缺口。
+[旧生成器审计:126–128](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-tellus-generation-audit-20261103/README.md#L126-L128)关于跨面外挑几何未迁移的表述也已被 [当时生成器说明:248–254](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/cube-net-generator.md#L248-L254)描述的 seam replay 更新；应按实际源码追踪，而非把所有历史剩余问题拼成当前待办。反向地，“完整机制接入”也不能覆盖本文指出的结构、设置和版本缺口。

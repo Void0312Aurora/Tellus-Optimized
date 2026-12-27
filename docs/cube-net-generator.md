@@ -1,9 +1,14 @@
-# Cube-net generator prototype
+# Cube-Net generator (Fabric 1.20.1)
 
 Fabric 1.20.1 registers `tellus:cube_net` as a single-Level alternative to the
 six-dimension `tellus:sphere_face` setup. The Level keeps ordinary Minecraft
 `ChunkPos` storage and uses one fixed planar cube-net view. The terrain sampler
 still addresses the six canonical faces internally.
+
+This is the current configuration and generation reference for the single
+supported game target, Fabric 1.20.1. The [integration status](cube-net-integration-status.md)
+summarizes the implementation, and the [validation index](validation/README.md)
+separates dated evidence from current acceptance requirements.
 
 ## Create a test datapack
 
@@ -16,21 +21,26 @@ python3 tools/create_cube_net_datapack.py \
   --world tellus:earth --scale 1 --min-y -2032 --height 4064
 ```
 
-Restart the server after copying the pack. The dimension id is
-`tellus:earth_cube_net`. On Fabric 1.20.1 the same writer is available from the
-server command (permission level 2):
+Restart the server after installing the pack. The dimension id is
+`tellus:earth_cube_net`. The Python helper defaults to the 1.20.1 pack format;
+its retained `--minecraft-version 1.21.1` option only changes pack metadata and
+does not make that version a supported game target. The in-game writer is also
+available from the server command (permission level 2):
 
 ```text
 /tellus cube_net datapack <name> <scale> <sea_level>
 ```
 
 `<name>` may be `namespace:path` (a bare name uses the `tellus` namespace). The
-command writes `world/datapacks/tellus-cube-net-<name>` and refuses an existing
-non-empty output directory; restart the world/server to load the new dimension.
-The writer uses `CubeNetBiomeSource.Settings.CODEC` and emits the explicit
-settings fields used by `tools/create_cube_net_datapack.py`, including the
-structure toggles and `lake_freezing`, `lava_pools`, `geodes`, `enable_water`,
-`teleport_progress`, and `height_offset`.
+command writes a `tellus-cube-net-…` directory under the world datapacks
+directory, using the qualified name with colon/slash replaced by underscores,
+and refuses existing non-empty output. Restart the world/server to load the
+dimension. The command takes only name, scale and configured sea level: it
+uses the fixed section-aligned range `min_y=-2032`, `height=4064` and a
+five-chunk apron. It serializes `CubeNetBiomeSource.Settings.DEFAULT` with the
+explicit legacy settings fields; newer optional settings may be omitted and
+decode to their defaults. Use the Python helper for explicit settings,
+custom height ranges or different apron widths.
 
 The Cube-Net surface sampler checks terrain preload packages before live source
 sampling. Face-local coordinates are resolved by `SphereWorldModel` to a
@@ -41,8 +51,8 @@ Mercator latitude limit (`|latitude| <= 85.05112878`); polar-cap points are
 cache misses and continue through the spherical source path. A package whose
 settings fingerprint or resolution does not match is also a miss.
 
-The generator uses the same conformal mapping and
-vertical limits as the face generator:
+The following is the generator object inside the dimension JSON. It uses the
+same conformal mapping and vertical-range protocol as the face generator:
 
 ```json
 {
@@ -73,12 +83,27 @@ vertical limits as the face generator:
 }
 ```
 
+When editing a geodetic biome-source JSON by hand, keep its world scale,
+singularity-policy values and apron width consistent with the generator
+object (`apron_chunks` in the biome source, `experimental_apron_chunks` in the
+generator). The writers configure both together; the geometry version and
+mapping identify the canonical lattice and should not be changed as ordinary
+visual settings.
+
 ## 世界设置（`biome_source.settings` 字段）
 
-生成器现在把下列 CLI 选项写入 `biome_source.settings`；默认值与
-`CubeNetBiomeSource.Settings.DEFAULT` 一致：
+下表为 `tools/create_cube_net_datapack.py` 的 CLI 默认值及对应
+`CubeNetBiomeSource.Settings.CODEC` 字段。默认使用地理生物群系源；
+`--fixed-plains` 是最小兼容世界模式，输出固定 plains biome source，
+不包含以下 `settings` 对象。因此 `--fixed-plains --no-roads --no-buildings`
+不会写入这两个开关；需要关闭该兼容世界的道路/建筑默认路径时，
+在游戏 JVM 启动参数中使用（进程级默认值，而非逐世界 JSON 配置）
+`-Dtellus.cubeNet.roads=false -Dtellus.cubeNet.buildings=false`。
+显式设置优先于源码默认值；部分省略字段的
+Codec 默认值取决于启动时的 JVM 属性，不应把表中 Python 工具默认值视为
+运行时强制覆盖。
 
-| CLI 参数 | JSON 字段 | 默认值 | 作用 |
+| CLI 参数 | JSON 字段 | CLI 默认值 | 作用 |
 | --- | --- | ---: | --- |
 | `--caves` / `--no-caves` | `cave_generation` | `true` | Cube-Net 球面洞穴采样与洞穴生物群系路径 |
 | `--deep-dark` / `--no-deep-dark` | `deep_dark` | `false` | Deep Dark/sculk 相关生成 |
@@ -87,12 +112,20 @@ vertical limits as the face generator:
 | `--geological-stone-patches` / `--no-geological-stone-patches` | `geological_stone_patches` | `true` | Cube-Net 地质石块斑块采样 |
 | `--caves-reach-surface` / `--no-caves-reach-surface` | `caves_reach_surface` | `false` | 洞穴是否允许接近/连到地表 |
 | `--roads` / `--no-roads` | `roads` | `true` | 道路与道路相关投影 |
+| `--buildings` / `--no-buildings` | `buildings` | `true` | 地理建筑及关联生成路径 |
 | `--lake-freezing` / `--no-lake-freezing` | `lake_freezing` | `true` | Tellus inland lakes may freeze/thaw; shared geodetic toggle is honored by mixins. |
 | `--lava-pools` / `--no-lava-pools` | `lava_pools` | `false` | Retain vanilla lava-pool placed features in Cube-Net biome generation. |
 | `--geodes` / `--no-geodes` | `geodes` | `false` | Retain vanilla geode placed features in Cube-Net biome generation. |
-| `--enable-water` / `--no-enable-water` | `enable_water` | `true` | Classify and write sampled water columns; disabling leaves terrain dry. |
+| `--enable-water` / `--no-enable-water` | `enable_water` | `true` | 控制基础采样水柱的材质化；不关闭水体分类或所有后续流动水写入（如河流/瀑布），因此不保证地图完全无水。 |
 | `--teleport-progress` / `--no-teleport-progress` | `teleport_progress` | `true` | GeoTP progress bar preference for this world. |
-| `--height-offset N` | `height_offset` | `64` | Applies a baseline shift relative to the Cube-Net sea-level protocol. |
+| `--height-offset N` | `height_offset` | `64` | 移动有效海平面与地形基线，见下方公式 |
+| `--spawn-latitude N` | `spawn_latitude` | `27.9881` | 初始出生纬度（有限值，-90..90） |
+| `--spawn-longitude N` | `spawn_longitude` | `86.925` | 初始出生经度（有限值，-180..180） |
+| `--terrestrial-height-scale N` | `terrestrial_height_scale` | `1.0` | 正高程相对有效海平面的倍率（正有限值） |
+| `--oceanic-height-scale N` | `oceanic_height_scale` | `1.0` | 负高程相对有效海平面的倍率（正有限值） |
+| `--custom-trees` / `--no-custom-trees` | `custom_trees` | `true` | 程序化冠高树木；关闭后使用原生 biome tree feature |
+| `--huge-red-mushrooms` / `--no-huge-red-mushrooms` | `huge_red_mushrooms` | `false` | 原生树木 feature 选择是否保留巨大红蘑菇 |
+| `--climate-based-built-up-terrain` / `--no-climate-based-built-up-terrain` | `climate_based_built_up_terrain` | `false` | 已建设用地按区域生物群系选择地表覆盖 |
 | `--structures` / `--no-structures` | 全部 `add_*` | `false` | 一键启用/关闭原版结构；逐项参数可覆盖 |
 | `--add-strongholds` / `--no-add-strongholds` | `add_strongholds` | `false` | 要塞 |
 | `--add-villages` / `--no-add-villages` | `add_villages` | `false` | 村庄 |
@@ -109,11 +142,28 @@ vertical limits as the face generator:
 | `--add-igloos` / `--no-add-igloos` | `add_igloos` | `false` | 雪屋 |
 | `--add-witch-huts` / `--no-add-witch-huts` | `add_witch_huts` | `false` | 女巫小屋 |
 | `--add-ancient-cities` / `--no-add-ancient-cities` | `add_ancient_cities` | `false` | 远古城市 |
-| `--add-trial-chambers` / `--no-add-trial-chambers` | `add_trial_chambers` | `false` | 试炼密室（此字段在 1.20.1 数据中通常没有结构集） |
-| `--add-trail-ruins` / `--no-add-trail-ruins` | `add_trail_ruins` | `false` | Trail Ruins（此字段在 1.20.1 数据中通常没有结构集） |
-| `--add-abandoned-camps` / `--no-add-abandoned-camps` | `add_abandoned_camps` | `false` | Abandoned Camps（保留 TellusStructurePolicy 语义；1.20.1 数据中没有该结构集） |
+| `--add-trial-chambers` / `--no-add-trial-chambers` | `add_trial_chambers` | `false` | 试炼密室兼容开关；原版 1.20.1 没有此结构集 |
+| `--add-trail-ruins` / `--no-add-trail-ruins` | `add_trail_ruins` | `false` | Trail Ruins；原版 1.20.1 已有此结构集 |
+| `--add-abandoned-camps` / `--no-add-abandoned-camps` | `add_abandoned_camps` | `false` | Abandoned Camps；仅当对应结构已注册时生效 |
 
-`height_offset` 是当前实现的安全子集：它移动径向地形基线，并保持 `min_y`/`height` 的 section 协议；高度倍率、`min_altitude`/`max_altitude` 会改变共形球面采样与维度高度边界，当前 deferred。`spawn_latitude`/`spawn_longitude` 属于世界出生点所有者（不是 chunk generator），当前 deferred；生成器仅继续提供 `surfacePosition` 查询。
+随机生物群系另有 Codec 字段 `random_biomes`、`random_biome_density`、
+`random_biome_seed`、`random_biome_ids`；Python 工具默认写入
+`false`、`0.12`、`0`、空列表，没有对应 CLI 开关。手工配置时以
+`CubeNetBiomeSource.Settings` 的校验和默认值为准。
+
+有效海平面为 **配置的 `sea_level` + `height_offset` − 64**。Codec
+保存原始配置海平面，而不是已加 offset 的有效海平面，避免保存/重启时
+重复叠加。高度倍率只缩放 DEM 高程相对有效海平面的距离，不改变球面映射、
+世界尺度或维度的垂直区间。配置的出生经纬度由
+`getInitialSpawnPosition` 经 geodetic `surfacePosition` 查询，在使用该
+生成器的维度初始出生点路径中生效。
+
+当前未提供 Earth 语义的 `min_altitude` / `max_altitude` 高程裁切。
+维度类型与生成器的 `min_y`、`height` 必须一致、按 section 对齐，区间
+位于 [-2032, 2032)。手工调整高度配置时还需使有效海平面和地形/水体
+落在实际维度范围内。越界列会在材质化预检中报错；生成器自身的 Codec
+校验不等于手工 JSON 与维度类型的交叉校验。详见
+[世界设置边界](cube-net-deferred-settings.md)。
 
 
 ```sh
@@ -122,13 +172,16 @@ python3 tools/create_cube_net_datapack.py \
   --no-buildings --no-caves --ore-veins
 ```
 
-`CubeNetChunkGenerator` 从 `CubeNetBiomeSource.Settings` 解析这些值；没有
-Cube-Net biome source 时才回退到系统属性默认值。`TellusBiomeGenerationSettings`
-仍会按代码过滤复制的原版生成功能：树按生物群系保留（当前有红树林例外），
-矿石、地质石块、洞穴/峡谷、Deep Dark、熔岩泉/池等按对应过滤规则处理；
-`freeze_top_layer`/`snow_and_freeze` 会被过滤，因此结冰与树/矿/石层不是由这
-个复制过滤器直接生成。Cube-Net 自有球面采样器再依据上述设置决定洞穴、矿脉和
-地质石块路径。
+`CubeNetChunkGenerator` 从地理 biome settings 读取这些值，缺少 Cube-Net
+biome source 时走相应的默认配置。部分旧 `tellus.cubeNet.*` JVM 属性影响
+默认值，但不覆盖明确写入的 JSON 字段。`TellusBiomeGenerationSettings`
+按实际设置过滤原版洞穴/峡谷、Deep Dark、熔岩泉/池、晶洞等；
+`freeze_top_layer` / `snow_and_freeze` 会被过滤，结冰/积雪由相应的
+运行时路径负责。Cube-Net 自有 `ore_veins`、
+`geological_stone_patches` 开关仅控制额外球面采样，普通原版矿石和石块
+斑块仍保留，不能将这两个开关解释为关闭全部矿石/地质生成。树木使用
+规范面的 owner anchor；程序化与原生 biome tree feature 的选择、红蘑菇
+过滤及气候建设用地规则可由 `CubeNetTravelTerrainSettingsTest` 回归验证。
 
 ### 海陆权威与实时系统
 
@@ -171,9 +224,9 @@ transform horizontal velocity and yaw, probe the translated bounding box, then
 complete the move. A corner crossing is held because cube vertices are outside
 the ordinary face policy.
 
-The canonical terrain path now also carries Tellus's offline GLiM/Macrostrat
-geology result into `StrataPolicy`: native columns, LOD columns and derived
-apron columns use the same geodetic rock profile. Ocean columns reuse the
+The canonical terrain path carries Tellus's offline GLiM/Macrostrat
+geology result into `StrataPolicy`: native columns, spherical terrain LOD
+samples and derived apron columns reuse the geodetic rock profile. Ocean columns reuse the
 OpenWaters bathymetry lookup through a spherical adapter; a missing bathymetry
 sample keeps the existing DEM floor and never invents ocean membership. The
 Macrostrat overlay is opt-in, while the bundled GLiM lookup remains offline.
@@ -182,10 +235,14 @@ canonical surface. `MountainSurfaceRules`, `SurfaceMaterialDepthPolicy` and
 `DeepslateSlopePolicy` choose the surface palette and depth from that canonical
 input; native columns and distant-horizon LOD reuse the same decision. When
 slope coverage is unavailable, the previous cover-class palette and three-block
-surface fallback remain in force.
-Canonical land-cover tree anchors now reuse Tellus's ETH canopy-height sample
-and procedural tree generator. Only the owning face chunk decorates an anchor;
-apron chunks do not own trees. The canonical chunk path now reuses Tellus's
+surface fallback remain in force. Reuse of terrain rules does not imply
+that a direct DH data point contains all native decoration: Cube-Net's
+`directLodFeatureSafe()` returns `false`, so the feature-complete generation
+path uses actual chunks.
+Canonical land-cover tree anchors reuse Tellus's ETH canopy-height sample
+and procedural tree generator by default, or native biome tree features
+when `custom_trees` is disabled. Only the owning face chunk decorates an anchor;
+apron chunks do not own trees. The canonical chunk path reuses Tellus's
  underground and OSM feature rules, while vanilla structure starts are admitted
  only for canonical chunks. Cube-Net caves, ore veins and geological stone
  patches use `CubeNetSphericalCaveSampler`: each block is converted to the exact
@@ -199,43 +256,88 @@ apron chunks do not own trees. The canonical chunk path now reuses Tellus's
 view, so they do not run a second noise field. Its deterministic multi-scale
 field uses the current world seed and physical ECEF-like coordinates, while
 the Tellus replacement rules retain the same cave, ore, flood and geological
-burial policies. It therefore avoids the version-specific planar `ChunkPos`
-carver API while keeping one field across all faces and loaders. The AIR
+burial policies. It therefore avoids a planar `ChunkPos` seed for the
+spherical field while keeping one field across all faces on this target. The AIR
 carving step remains the only admitted carving step. Face-corner chunks are
 intentionally isolated by the final Cube-Net materialization policy: cells
 touching two cut seams lie outside the ordinary face chart and remain empty.
 This is a topology rule, not incomplete cave generation or a discontinuity in
 the spherical cave field.
 
-Cube-Net also exposes geodetic OSM feature queries and a canonical projector for
-roads/buildings. Every returned vertex carries its owning face coordinates and
-the matching planar position. The canonical decoration pass now reuses the road
-surface style and building material/profile rules for ordinary geometry. Road
-segments are sampled and split at canonical face ownership changes. Normal,
-bridge and tunnel modes reuse the canonical road surface style; bridges use a
-bounded raised deck and sparse supports, while tunnels carve the shared
-seven-block interior. Building polygons that cross a face are rasterized
-per canonical cell through their geodetic footprint, so they do not bridge the
-planar net gap. A cache miss remains an empty
-feature set and never invents geometry.
-Canonical feature blocks are projected into loaded apron views through the same
-owner-to-source seam transform; apron decoration does not issue a second OSM
-query or select a different foundation height. Building edge tests include a
-one-cell owner halo so walls do not repeat at chunk boundaries.
+### Roads and buildings
 
-The same feature path also rasterizes polygonal road areas, places mapped road
-amenities and street lights through a geodetic infrastructure query, and
-projects Tellus landmark meshes onto the owning face. Road lane markings use
-the shared dashed-divider rule and follow the same projected bridge and tunnel
-deck heights. At world scale 1:1, building cells use Tellus's floor plans,
-stairwells, doors, furnishings, rooftop equipment and boundary-aware exterior
-details; coarser scales keep the exterior LOD model. Overture sand polygons feed the shared spherical surface
-policy through a non-blocking cache lookup. Dynamic historical/weather snow is
-外立面规则使用建筑蓝图对应的 Earth 投影坐标计算，住宅窗板也沿用同一
-Arnis 规则；面内坐标只负责决定 canonical 外侧方位和写入位置。
-also applied from the geographic point mapped by each canonical face column;
-apron views receive it through the owner mirror. Lush-cave axolotl decoration
-uses the same canonical-owner rule and never runs in a derived apron view.
+Geodetic OSM queries and the canonical projector preserve face-local coordinates
+and their planar positions. Road segments are sampled and split at ownership
+changes; polygonal buildings are rasterized against their geodetic footprint,
+never over the unused planar gap. Native and rotated apron writers use the
+same canonical projection. An apron may prepare features for its canonical
+target when the owner is not loaded; it is not a second geographic owner.
+
+**Roads.** The native path prepares its dependencies before the decoration
+stages write features. Normal road pavement starts at the sampled natural
+terrain surface plus one block, not at a mutable heightmap raised by earlier
+roads/buildings. `CubeNetRoadProfile` uses a whole-feature, direction-normalized
+geographic plan for bridges and tunnels, shared by pavement and lane markings.
+At 1:1, bridge platform layers are six blocks apart (five air blocks above
+a one-block lower deck); tunnel decks are planned eight blocks below ordinary
+road level, with up to six interior blocks excavated. Endpoint continuity and
+the nominal 1:8 grade planning limit taper short spans or join compatible
+neighboring features; the grade allowance can increase to meet endpoint
+heights. Neither that grade nor platform clearance is guaranteed at every
+point of a slope.
+`CubeNetRoadOverlay` preserves separate road elevations in a column, resolves
+same-position conflicts deterministically, and excavates before placing supports,
+fill, pavement and markings; supports must not occupy the lower road clearance.
+Polygonal road areas are written before lines and markings.
+
+For enabled roads, incomplete root roads/areas or endpoint coverage, missing
+necessary elevation data and stale road-profile dependencies are explicit
+failures, not successful empty roads. Wholly out-of-domain Mercator vector
+queries are handled separately from partially covered queries. The bounded
+profile cache checks source generations; this is not an automatic retry or
+whole-decoration rollback guarantee. Source-only profile sampling of a remote
+excluded cap does not admit terrain generation there. The bridge/tunnel
+heights are procedural, not measured surveyed deck elevations.
+The [road validation record](validation/cube-net-road-fix-20261114/README.md)
+documents the native ProtoChunk regression, independent
+`tools/validate_cube_net_roads.py` checker, bounded historical real-data FULL
+chunk run, and their limitations. Real cut-seam roads and complete visual/GIS
+coverage are not inferred from those tests.
+
+**Buildings.** The production path uses
+`CubeNetBuildingPlan.sampleFoundationHeight`: sample a 4×4 grid within the
+whole footprint/group, fall back to boundary/centroid samples if necessary,
+and take a median of available distinct cells. Building parts sharing a
+building identity use the appropriate parent/part reference geometry rather
+than independent chunk-local foundations. Ground-contact foundations are
+prepared once per cell, and overlapping bodies/details are ordered and clipped
+below higher parts, including in rotated apron writes. The source parser
+prefers explicit heights; fallback floor aliases include `num_floors`,
+`floors`, `building_levels`, `building:levels` and `level`, with
+`min_height` or minimum-floor aliases for raised parts. CNBH raster heights
+remain authoritative where applicable, with BHDSI fallback provenance.
+
+At exactly 1:1 scale the eligible single-face building uses native-face floor
+plans, doors, stairs, furnishings and neighborhood-aware details. Courtyards
+keep their actual holes. Buildings crossing physical faces, suspended parts,
+unsupported profiles or oversized/empty masks use the explicit exterior
+fallback rather than inventing inter-face interiors or doorways. Other world
+scales use the exterior blueprint path. Existing Arnis facade/material rules
+and the one-cell boundary halo are retained; they do not replace the
+canonical raster or native-facing door/stair coordinates. Missing required
+building-neighborhood coverage is an explicit error, not a fabricated complete
+entrance plan. See `CubeNetBuildingPlanTest`,
+`TellusOsmBuildingSourceTest` and `CubeNetBuildingInteriorGenerationTest` for
+model/parser and native voxel regressions. The optional export of a full-height
+world and walking-route fixture is distinct from those ordinary synthetic tests.
+
+The feature path also places mapped road amenities and street lights through a
+geodetic infrastructure query, and projects Tellus landmark meshes onto the
+owning face. Overture sand polygons feed the shared spherical surface policy
+through a non-blocking cache lookup. Dynamic historical/weather snow is applied
+from the geographic point mapped by each canonical face column; apron views
+receive it through the owner mirror. Lush-cave axolotl decoration uses the same
+canonical-owner rule and never runs in a derived apron view.
 Mapped inland rivers reuse the hydrology planner's flow levels and
 falling-water curtains after spherical materialization, including derived
 apron views.
@@ -244,51 +346,64 @@ ocean bank-ramp settings through the same seam-aware planar lookup. Canonical
 surface material decisions also reuse Earth's cover-driven palette, climate
 groups, shoreline classification and four-neighbour convexity; badlands biomes
 write Tellus's plateau and coloured terracotta band palette before the apron
-mirror. The three shoreline fields are optional; omitting them keeps the Earth
-defaults. Building bodies, boundary tests and exterior details now use the
-same geodetic footprint on both sides of a cut seam; exterior offsets cross
-the seam table and retain their face orientation. Target-face chunks also
-replay a cross-face exterior detail when the source chunk cannot own its
-destination block. A displacement that reaches a cube vertex through two edges
-is deliberately omitted because that point has no unique face-local
-continuation.
+mirror. The three shoreline fields in the generator object are optional;
+omitting them keeps the Earth defaults. Exterior building offsets can cross
+the seam table and retain their face orientation; a displacement reaching a
+cube vertex through two edges is deliberately omitted because that point has
+no unique face-local continuation.
 Mapped traffic signals, bus stops, benches, recycling points and bicycle racks
 use the corresponding multi-block point layouts; each point remains owned by
 the canonical chunk and an occupied block is never replaced.
+
+### Opt-in sites
+
+Prepared regional OSM site packages, a complete-component earthwork plan and
+native surface/fixture writers are wired into Cube-Net independently of its
+roads/buildings toggles. They are **disabled by default**; see
+[site configuration and current implementation](site-integration-plan.md)
+for the manifest, JVM enable switch, coverage requirements, protected
+roads/buildings/water, automatic elevation anchors, vegetation guards, rotated
+apron behavior and the still-open real-DEM/save/visual acceptance gates.
+
+### Structures and derived views
 
 Vanilla structure starts and references are likewise created only on canonical
 chunks; apron views do not create duplicate starts. When the canonical owner is
 inside the active worldgen region, its complete block state (including structure
 pieces) is seam-rotated into the apron. If that owner is outside the region,
 the derived view remains unchanged until the owner can be synchronized safely.
+The [structure parity reference](cube-net-structure-parity.md) distinguishes
+native placement policies, available 1.20.1 structure registries and the
+remaining natural structure acceptance work.
 
-This remains a wiring and compatibility prototype. Cut-edge apron chunks are
-now generated as derived native `LevelChunk` instances from canonical face
-columns; transition-buffer chunks use the same ordinary sampler, while the
+Cut-edge apron chunks are generated as derived native `LevelChunk` instances
+from canonical face columns; transition-buffer chunks use the same ordinary sampler, while the
 final corner-isolation policy leaves excluded corner chunks empty. The existing
 datapack helper for the six-face runtime still creates `tellus:sphere_face`
 dimensions. A server mixin prevents derived chunks from being serialized, and
 ordinary `Level#setBlock` writes in an apron are forwarded to the canonical
 target chunk with the inverse quarter-turn before the loaded apron cache is
-refreshed. Live probes now cover chest and sign NBT synchronization, chest
+refreshed. Historical live probes cover chest and sign NBT synchronization, chest
 restart persistence, two-way fluid propagation, a moving-arrow rebase, a
 non-player boat/passenger-tree rebase, and loaded proxy/owner redstone
 neighbor updates. A bounded local non-player leash-bundle path and one restart
 persistence check are verified. Player-mounted boats also have bounded live
 evidence, while broader block entities and general neighbor behavior remain
-open before this is a complete storage contract. The original-height synthetic
-fixture now has a saved-chunk cold reload and elevated walk/sprint routes in
-both directions on the ordinary Fabric client. A follow-up repaired saved-edit
+open before this is a complete storage contract. In the October 2026
+acceptance series, the original-height synthetic fixture exercised a
+saved-chunk cold reload and elevated walk/sprint routes in both directions
+on the ordinary Fabric client. A follow-up repaired saved-edit
 apron recovery by loading edited owners asynchronously and waiting for the
 overlay before staging chunk packets. Repaired walk/sprint and mounted routes
-now complete in both directions. A ready-chart pause bug was then found and
+completed in both directions. A ready-chart pause bug was then found and
 fixed on both server and client: a live chart survived 138 seconds from ready
 to commit without repeating the earlier terrain gap. Real first-generation
-terrain now has bounded ordinary-interior evidence at scale 1; real terrain
-loading at cut seams, exact zero-hold continuity and Distant Horizons/Sodium
-behavior remain separate acceptance work. See
-[the client acceptance record](cube-net-client-acceptance.md)
-for the measured scope and capture limitations.
+terrain also had bounded ordinary-interior evidence at scale 1. Real terrain
+loading at cut seams and exact zero-hold continuity remain separate
+acceptance work. Later renderer-specific changes and observations are
+recorded in the [acceptance matrix](validation/cube-net-acceptance-matrix-20261106/README.md)
+and [client acceptance record](cube-net-client-acceptance.md). These are
+bounded historical results, not a fresh gameplay run after every source change.
 
 For staged-client traversal, set `--apron-chunks` when creating a new test pack;
 the helper defaults to 5 chunks.
@@ -355,14 +470,29 @@ checks; they do not establish a full client crossing at each distance.
 Representable width is separate from measured throughput. High-distance TPS,
 handoff completion time and peak heap remain unverified and are tracked by
 [the existing performance follow-up](https://github.com/Void0312Aurora/Tellus-Optimized/issues/21).
-The 64 MiB load budget is an estimate, not a hard cap on JVM heap use. Sodium,
-Distant Horizons and shader compatibility remain a separate renderer task.
+The 64 MiB load budget is an estimate, not a hard cap on JVM heap use. Native
+Sodium staging, specifically supported renderer versions, DH paths and shader
+combinations have separate acceptance gates; see the
+[acceptance matrix](validation/cube-net-acceptance-matrix-20261106/README.md),
+including the still-open M11 frame-by-frame zero-hold requirement.
 
-## Current server evidence
+## Automated checks and historical runtime evidence
 
-The focused Java suite covers the cube-net codec, native apron resolution,
-canonical block lookup, water columns, and the rotated column order on all six
-faces. A separate development server run with the synthetic sampler exercised
+The focused Java tests cover the Cube-Net codec, native apron resolution,
+canonical block lookup, water columns, rotated column order on all six
+faces and native feature regressions:
+
+```sh
+./gradlew :mc1201:test --tests 'com.yucareux.tellus.worldgen.CubeNet*'
+python3 -B tools/check_cube_net_acceptance.py
+```
+
+Use `--offline` for Gradle only when its required dependencies are already
+cached. The full project build is `./gradlew :mc1201:build`; neither command
+substitutes for real client traversal, saved-world or GIS acceptance. The
+Python check verifies source contracts rather than running Minecraft.
+
+A historical development server run with the synthetic sampler exercised
 all 24 directed face edges, 14 exact cut-edge starts, three-by-three FULL-chunk
 preload around each target, velocity/yaw/pitch and fall-distance preservation,
 and a blocked landing rollback.

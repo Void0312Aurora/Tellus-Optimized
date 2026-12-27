@@ -43,14 +43,18 @@ and license. The main experiment makes no network requests:
 ./tools/geography/run-geographic-study.ps1
 ```
 
-The runner runs 12 Python checks, fits all 40,320 point correspondences, freshly
-compiles the Java research sources, runs 48 Java checks, exports actual
+The runner runs the focused Python checks, fits all 40,320 point correspondences,
+freshly compiles the Java research sources, runs the focused Java suite, exports actual
 quarantine perimeters, evaluates full/high coastlines and both Antarctic
 definitions, compares shoreline feature-area policies, scores the frozen OSM
 probe, and renders PNG/SVG figures. It aborts
 on a failed stage. Defaults write to `build/geography/results`; use a different
 `-OutputDirectory` for reproduction. Local data processing can take several
-minutes. Geometry checks do not download data.
+minutes. Geometry checks do not download data. The PowerShell runner defaults
+to the Windows venv executable; pass `-Python <path-to-venv-python>` when using
+a different layout. For the mapping comparison, see its
+[reproduction command](../../docs/research/mapping-geographic-comparison.md#reproduce),
+which explicitly uses the same output directory.
 
 Regenerating the OSM probe is a separate explicit network action:
 
@@ -103,7 +107,7 @@ seven selected candidates:
 ```powershell
 build/geography/venv/Scripts/python.exe tools/geography/search_orientations.py `
   --cache build/geography/gshhg-2.3.7 `
-  --orientation build/geography/final/candidate-cube-orientation.json `
+  --orientation build/geography/results/candidate-cube-orientation.json `
   --output build/geography/orientation-search.csv `
   --verification-output build/geography/orientation-search-verification.csv
 ```

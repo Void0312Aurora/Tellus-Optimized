@@ -1,5 +1,11 @@
 # Cube-Net DH seam rendering design
 
+> Historical design dated 2026-10-28 ([5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/design/cube-net-dh-seam-rendering-20261028.md)).
+> Proposed interfaces, feasibility tests
+> and acceptance gates reflect that stage. See the
+> [Cube-Net integration status](../cube-net-integration-status.md) and
+> [validation index](../validation/README.md) for later implementation evidence.
+
 ## Problem statement
 
 The native Cube-Net transition and the Distant Horizons (DH) render tree have

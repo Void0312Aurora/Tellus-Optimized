@@ -82,7 +82,7 @@
 ## 验证结果
 
 新增测试位于
-`src/test/java/com/yucareux/tellus/worldgen/CubeNetCrossFaceConsistencyTest.java`，
+[`mc1201/src/test/java/com/yucareux/tellus/worldgen/CubeNetCrossFaceConsistencyTest.java`](../../../mc1201/src/test/java/com/yucareux/tellus/worldgen/CubeNetCrossFaceConsistencyTest.java)，
 包括：
 
 - 24 条有向边的边界点和 8 个顶点在 exact cubed-sphere 上重合；

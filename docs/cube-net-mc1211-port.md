@@ -2,6 +2,10 @@
 
 > Historical upstream/migration record. Its old build targets, source paths and test results describe a prior checkout, not current support. This branch builds Fabric 1.20.1 only; exact history is available at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88).
 
+下列移植工作及双版本命令仅为历史证据，当前树不可执行 `:mc1211:*` 任务。
+现行 1.20.1 配置/接口见[生成器文档](cube-net-generator.md)，验证使用
+`./gradlew :mc1201:build` 或对应专题测试，不继续维护旧移植层。
+
 > 分支：`feat/cube-net-parity`。本评估在保留 `60760b04a`（结构开关）、`fed70dced`（世界设置）、`2ff2616f7`（预载 + datapack 命令）的前提下完成。仅进行源码/编译检查，不启动客户端或服务器。
 
 ## 结论（评估优先）

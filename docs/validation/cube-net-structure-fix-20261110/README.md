@@ -2,6 +2,8 @@
 
 > Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
 
+这是 2026-11-10 结构修复及原生对象/Mixin 烟测的历史结果，不是自然结构全量验收。当前唯一构建目标为 Fabric 1.20.1；历史 1.21.1 原始结果、已归档失败尝试和精确回退证据保留，不作为当前测试数量或发布承诺。
+
 ## 本轮范围
 
 本轮直接补齐上轮审计的三类生产缺陷：结构/OSM/地标碰撞坐标，海底神殿地形适配，地下结构重定位条件与随机深度。目标是 Fabric mc1201 与 mc1211 的现有 Cube-Net 生成器，不扩称 Sphere 全功能化、客户端接缝移植或其他 loader 已完成。
@@ -42,7 +44,7 @@
 
 ## 验证层级
 
-### 当前代码/引擎回归
+### 当时的代码/引擎回归
 
 - [碰撞测试](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/test/java/com/yucareux/tellus/worldgen/CubeNetStructureCollisionTest.java)：反射调用各目标版本的真实 generator collision adapter；六面×建筑/道路/road area 的相交与不相交；复现旧算式的空裁剪，cache miss/partial results、地标坐标、边界/gap 和 query 单位。
 - [规则测试](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/test/java/com/yucareux/tellus/worldgen/TellusStructureAdaptationRulesTest.java)：19项测试，使用独立旧 Earth oracle 与 Java Random 对照；保留调用 trace、深度、条件、fit/ratio/core/far-edge/vertical 边界。

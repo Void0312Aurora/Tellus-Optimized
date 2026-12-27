@@ -19,14 +19,14 @@ From the repository root, with JDK 21 and a local JUnit Console Standalone 1.10.
 ./tools/conformal/run-conformal-study.ps1
 ```
 
-The runner compiles into a new GUID directory, runs 48 checks covering the
-existing lattice, conformal candidate, rotated map and perimeter extraction,
-then writes two CSVs and grid metadata under
-`build/rfc-conformal/results`. Use `-JunitJar <path>` for a different jar path,
-or `-OutputDirectory docs/research` to regenerate the recorded experiment.
-It downloads no dependencies and aborts on a failed numerical gate. The
-focused suite currently contains 49 tests, including the cell-local enclosure
-bound checks.
+The runner compiles into a new GUID directory, runs the focused numerical
+suite covering the lattice, conformal candidate, rotated map, cell-local
+enclosure bounds and perimeter extraction, then writes two CSVs and grid
+metadata under `build/rfc-conformal/results`. Use `-JunitJar <path>` for a
+different local jar path or `-OutputDirectory <local-path>` for a separate
+reproduction output; compare with the committed research results before
+deliberately replacing any recorded data. It downloads no dependencies and
+aborts on a failed numerical gate.
 
 `reference-fixtures.csv` contains independent 70-digit direct-power evaluations
 of the pinned source's coefficients, reduced to 35 printed digits. The Java

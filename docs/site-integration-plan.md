@@ -1,10 +1,49 @@
-# Arnis 场地复用与 Tellus 接入设计
+# Arnis 场地复用与 Tellus 接入
 
-审查日期：2026-11-17。历史双版本记录保留；当前活动 target 为 Minecraft Fabric 1.20.1。
+当前唯一活动目标为 Minecraft Fabric 1.20.1。本文是场地数据准备、
+配置、原生接线及验收边界的参考。规范化场地 runtime、整数最终地表、
+native surface/fixture writer、rotated apron、植被写入保护及自动
+高程锚点已经接入，默认关闭。第一、二阶段（2026-11-17）的双版本
+统计与 [第二阶段原生接线记录](site-native-phase2.md) 保留为历史证据；
+它们不代表本次文档修订有新的构建、部署或真实场景通过。
 
-本文记录第一阶段历史与第二阶段实际接线。现已加入默认关闭的规范化场地 runtime、整数最终地表、两版 native surface/fixture writer 与 rotated apron 路径；部署和存档保持不动。第二阶段的实际实现、合成原生证据与剩余边界见 [原生接线说明](site-native-phase2.md)，下文第一阶段统计仍保留为历史证据。
+## 启用与区域数据准备
 
-## 第一阶段落地（2026-11-17）
+- 场地启用是独立的 JVM 参数 `-Dtellus.sites.enabled=true`，在构造
+  Cube-Net generator 时读取，默认 `false`。不是 datapack settings
+  字段，也不会被 `roads` 或 `buildings` 的提前返回关闭。
+- 场地包由 `-Dtellus.sites.manifest=/path/to/site-package/manifest.json`
+  指定。未指定时尝试游戏目录下的 `tellus/data/sites/manifest.json`；
+  默认包缺失表示 source disabled，显式指定的 manifest 缺失则是错误。
+- [prepare_site_source.py](../tools/prepare_site_source.py) 在生成世界前
+  准备完整区域包。已有原始 Overpass JSON 或 GeoJSON 时，可使用下例
+  （先将四个变量设为**该输入真实的查询范围**，顺序为南、西、北、东，
+  WGS84 十进制度；输出使用独立的新目录）：
+
+```sh
+python3 -B tools/prepare_site_source.py \
+  --input /path/to/complete-query.json \
+  --bbox "$SOUTH" "$WEST" "$NORTH" "$EAST" \
+  --output /path/to/site-package
+```
+
+工具保留输入原始字节并生成 `schemaVersion: 1` 的 `manifest.json`，
+记录每个区域包的相对路径、SHA-256、覆盖范围和完整性。这里的覆盖是
+声明 bbox 内所选标签的完整查询结果，不是全地物/全球数据承诺。不要
+将按名称、ID 或圆形截取的样本声明为完整 bbox；不完整输入应标记
+`--incomplete`。运行时的场地查询不逐块访问 Overpass，也不补齐
+缺少的区域包。
+
+首次试用应创建独立验收世界，并准备同区域的完整道路、建筑、水体和
+地形数据。场地包应覆盖预计生成/预生成区块的发现窗口、完整场地足迹及
+交互邻域，而不只是测试点；已安装且启用的区域包在覆盖不足时不会自动
+回退到自然地形（见下文「源与完整邻域」）。启用场地保护仍需这些来源，
+即使道路或建筑最终绘制关闭。
+来源在进程内懒加载为不可变快照，改变 manifest、源数据或世界生成
+设置时不要将旧缓存/已生成区块当作自动迁移结果；更换包后使用新的
+运行进程与验收世界。
+
+## 第一阶段落地记录（2026-11-17）
 
 - `OsmSiteFeature.AreaEvidence` 区分明确面积标签、GeoJSON polygon、multipolygon relation 和闭合 way 推断；Overpass 闭合 TRACK way 缺少 `area=yes` 时记为 `skipped_ambiguous_track_line`，不晋升为面积。
 - 本地源提供 `revision()` 与 `DISABLED / COVERED_EMPTY / AVAILABLE / INCOMPLETE` 状态。共享 `TellusWorldgenSources.osmSites()` 懒加载注册；查询不发起网络请求。
@@ -19,16 +58,16 @@
 
 继续采用 **Arnis 规则的 Java 适配 + Tellus 自有空间数据、整片土方和区块写入**。复用足球/篮球/网球线型、简单门网、车位布局、用途到材质的映射，不引入 Rust WorldEditor、整套世界导出器或捆绑模型。
 
-现场已经存在未提交的场地原型，不需要重新从零搭建：
+现行组件已进入活动源码，无需重新搭建原型：
 
 | 组件 | 当前能力 | 运行时缺口 |
 |---|---|---|
 | [TellusOsmSiteSource](../mc1201/src/main/java/com/yucareux/tellus/world/data/osm/TellusOsmSiteSource.java#L28) | 本地 manifest/SHA256、任意地理 bbox、完整多环足迹、覆盖检查 | 区域扩展、来源刷新生命周期与真实区域验收 |
-| [SitePlan](../mc1201/src/main/java/com/yucareux/tellus/worldgen/site/SitePlan.java#L18) | 整片高程、最大挖填量、外侧过渡、保护区与锚点 | 真实区域/DEM 验收、自动道路/入口 anchors、更多跑道角色 |
+| [SitePlan](../mc1201/src/main/java/com/yucareux/tellus/worldgen/site/SitePlan.java) | 整片高程、最大挖填量、外侧过渡、保护区与确定性自动锚点 | 真实区域/DEM 与实际道路/建筑门槛一致性验收；更多跑道角色 |
 | [CubeNetSiteOverlay](../mc1201/src/main/java/com/yucareux/tellus/worldgen/site/CubeNetSiteOverlay.java#L16) | 连通场地平台、顺序稳定的优先级、有限缓存 | 生产多来源统一热更新 epoch、精确 mask 最小组件 |
-| [ArnisSiteLayout](../mc1201/src/main/java/com/yucareux/tellus/worldgen/site/ArnisSiteLayout.java#L20) | 球场、车位、绿地铺装；多场、羽毛球、乒乓球、跑道扩展 | 更多几何拟合、运动设施、真实尺度与区域验收 |
+| [ArnisSiteLayout](../mc1201/src/main/java/com/yucareux/tellus/worldgen/site/ArnisSiteLayout.java) | 球场、车位、绿地铺装；多场、羽毛球、乒乓球、明确带洞跑道环带 | 更多几何拟合、完整分道和运动设施、真实尺度与区域验收 |
 
-[共享源入口](../mc1201/src/main/java/com/yucareux/tellus/worldgen/TellusWorldgenSources.java) 已懒加载注册场地源。[1.20.1 生成器](../mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java) 以独立的 `tellus.sites.enabled` 开关接入；默认关闭，不被 roads/buildings 的提前返回短路。Native fill 前应用最终整数地表，装饰核心恢复铺装及设施；当前状态为“可测试的原生实验路径已接线，真实 DEM/存档/DH 可视验收另行进行”。
+[共享源入口](../mc1201/src/main/java/com/yucareux/tellus/worldgen/TellusWorldgenSources.java) 已懒加载注册场地源。[1.20.1 生成器](../mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java) 在 native fill 前应用最终整数地表，装饰阶段恢复铺装及设施，并使用后续接入的植被保护和自动锚点。当前状态是“默认关闭的原生路径已经接线并有合成区块回归；真实 DEM/完整存档/DH 可视验收仍独立”。
 
 已有 [Arnis 适配说明](arnis-site-reuse.md) 记录上游版本、许可证与改动范围。其文档中的几何约束仍须逐项与代码核验；文档宣称不替代运行证据。
 
@@ -36,7 +75,7 @@
 
 - **保留**：足球/篮球/网球线型，简易球门/球网，4×8 格车位和 5 格通道的初始规则，显式 `surface` 优先、用途默认材质。
 - **Tellus 自有**：地理查询、球面投影、完整邻域、土方、道路/建筑/水体协调、原生区块和 apron 写入、DH 同步。
-- **改良后保留**：多球场、羽毛球、乒乓球和跑道扩展。这些是 Tellus 新增能力，质量与数据推断应独立标注。
+- **改良后保留**：多球场、羽毛球、乒乓球和明确带洞的跑道环带；完整跑道分道仍未实现。这些是 Tellus 新增能力，质量与数据推断应独立标注。
 - **后续扩展**：篮球架、照明、围网、长椅、游乐设施。优先复用小型程序化几何；外部模型逐项核验来源与材质，不整包导入。
 - **保持独立语义**：学校/体育中心/体育场边界用于组织子设施，默认不铺满；泳池需要挖池、水位和边缘几何规划，另立实现阶段。
 
@@ -44,7 +83,7 @@
 
 ### 1. 明确边界、铺装、土方三种范围
 
-拟议的几何契约应分别表达：
+规划使用以下不同的空间语义（名称是说明用的 mask 角色，不表示同名公开 API）：
 
 - `boundaryMask`：源记录的用途边界。
 - `surfaceMask`：实际铺装、标线所在范围。
@@ -85,17 +124,23 @@ flowchart TD
   V --> H[DH 真实区块路径]
 ```
 
-依赖单向流动。现有 `faces` / `roadPointSampler` 保留为无场地的基础采样器；拟议 `sampleNaturalSiteColumn(face,u,v)` 只读取基础地形与约定的自然调整。场地规划的 Terrain 回调不调用最终地表 getter、已装饰区块高度图或自己。
+依赖单向流动。`faces` / `roadPointSampler` 保留为无场地的基础采样器；
+当前 `naturalSiteColumn(face,u,v)` 只读取基础地形、地标地基与自然岸坡。
+场地规划的 Terrain 回调不调用最终地表 getter、已装饰区块高度图或自己。
 
-道路先由基础地形确定高程；道路面、桥梁、建筑基底、入口与水体作为保护区/约束输入。首版维持已验证道路与建筑高程权威，场地边缘向其衔接。多入口高差冲突时明确降级或规划台阶/坡道；后者属于后续能力，不通过互调高度 getter 迭代解决。
+道路先由基础地形确定高程；道路面、桥梁、建筑足迹、入口与水体作为
+保护区/约束输入。自动锚点使用自然地形上的邻接道路/建筑近似，
+不是已装饰道路或建筑块的高度反馈。多处候选采用稳定排序及受挖填
+预算约束的连接组件锚点，而非互调高度 getter 迭代解决。实际台阶/
+坡道协调与真实坡地入口衔接仍需专题实现或验收。
 
 ### 源与完整邻域
 
 1. 共享 source 入口现有 `osmSites()` 和不可变来源版本，记录包摘要、覆盖和解析规则版本。运行时查询继续读取已准备的区域包，不在区块线程逐块请求 Overpass。
-2. 明确区分 `DISABLED`、`COVERED_EMPTY`、`AVAILABLE`、`INCOMPLETE/NOT_COVERED`。当前已提供明确 QueryStatus，`BLOCKING` 仍不会补齐缺少的本地包。
+2. 当前 QueryStatus 为 `DISABLED`、`COVERED_EMPTY`、`AVAILABLE`、`INCOMPLETE`。未安装默认包时 source 为 `DISABLED`；完整覆盖但没有场地为 `COVERED_EMPTY`。查询范围不完整或完全位于覆盖外均为 `INCOMPLETE`，即使没有返回候选场地；`BLOCKING` 也不会补齐本地包。
 3. 区块 bbox 只用来找种子场地；再沿完整足迹、过渡带、连通平台与重叠候选扩展到固定点，补齐道路/建筑保护邻域。每个请求同一组件的区块得到同一组输入。
-4. 范围缺口及超预算按完整组件处理，避免把首次访问顺序决定的前几个面写入。覆盖外自然地形策略固化在世界配置中。
-5. 缓存归属生成器/世界，key 纳入来源、DEM/预加载、水体、道路/建筑、种子、投影、尺度及规划规则版本。缓存清理后，旧异步结果在写入前再次核验 epoch。
+4. 场地功能与区域包均启用时，区块发现窗口为 `INCOMPLETE` 即抛出 `INCOMPLETE_COVERAGE`；跨反经线或达到极点等不支持的发现窗口抛出 `UNSUPPORTED_BOUNDS`。组件扩展的覆盖缺口和超预算也不能产生任意部分写入。当前没有逐世界的覆盖外自然地形回退设置：关闭场地功能或 source 为 `DISABLED` 时不要求场地数据覆盖（无场地叠加）；启用区域包的世界则必须提供完整查询覆盖。
+5. 当前组件缓存归属 generator，key 包含场地 source revision、mapping、face/face size、尺度、seed、规划设置和完整 feature 内容；不是 chunk seed 或 Snapshot equality。按 entries/cells 有界，并缓存已保留组件的 chunk region。完整组件准备/发布是受控的，写入前检查 generator 的场地 runtime 实例一致性；尚未实现涵盖 DEM、预加载、水体、道路/建筑各来源统一热更新的 epoch 协议，不能宣称所有源变化都会自动使旧规划失效。
 
 现有源具有任意 bbox 查询能力，但当前安装包仅覆盖已准备的区域。后续扩大范围应继续下载完整区域或接入分块源，并重组完整原始足迹；少量 OSM ID 表不替代数据源。
 
@@ -105,22 +150,64 @@ flowchart TD
 |---|---|---|
 | P0 语义与规划修正（首轮已实现） | 几何角色、三类 mask、分层仲裁、可用球场准入、来源状态 | 跑道不误填内场；过渡土方不抢占下层材质；保护区不出现残缺设施 |
 | P1 共享运行时接入（已接实验路径） | source/输入快照、独立开关、规范化组件与有界缓存 | 同一组件跨区块/查询顺序一致；场地开关不被道路或建筑开关短路 |
-| P2 原生生成与 DH 区块路径（部分验证） | 整数地表、铺装/设施 writer、两版与旋转 apron 已接；合成 ProtoChunk 已测 | 真实 DEM、完整装饰/存档重载及 DH 可视验收继续 |
+| P2 原生生成与 DH 区块路径（部分验证） | 1.20.1 整数地表、铺装/设施 writer、旋转 apron 已接；合成 ProtoChunk 已测；后续补入植被写入 guard 和自动锚点 | 真实 DEM、完整装饰/存档重载及 DH 可视验收继续 |
 | P3 设施与数据扩展 | 篮球架/围网/照明、更多区域源、泳池专项规划 | 前述稳定性门槛持续通过；推断与源事实可区分 |
 
 ### P1/P2 已落地入口与保留边界
 
-- 两版 generator 的 `siteRuntime` 独立于道路/建筑细节，`naturalSiteColumn` 只读基础地形、地标地基及自然岸坡，不读取场地输出。
+- 现行 generator 的 `siteRuntime` 独立于道路/建筑细节，`naturalSiteColumn` 只读基础地形、地标地基及自然岸坡，不读取场地输出。
 - `CubeNetSiteRuntime` 使用完整 feature 的 bbox 候选闭包，保留有洞环带与洞内球场的关联。缓存不采用 chunk seed / Snapshot equality。覆盖和资源问题在写入前失败，unsupported 类型保留 intentional fallback 诊断。
-- `SurfaceData.groundTopOverride`、共享 `groundHeight`、materializer 与 production kernel 使用同一整数 Y；`effectiveSiteColumn` 接入 canonical/apron terrain fill、两版 semantic base provider、基础高度/列、地下表面保护、树锚点与 realtime snow。
+- `SurfaceData.groundTopOverride`、共享 `groundHeight`、materializer 与 production kernel 使用同一整数 Y；`effectiveSiteColumn` 接入 canonical/apron terrain fill、semantic base provider、基础高度/列、地下表面保护、树锚点与 realtime snow。
 - Overlay 构造时累计整组件 ground 与 fixture 的竖直极值；`Region.requireVerticalRange` 在 native fill 前验证，不只检查当前 chunk。
-- `placeCubeNetSiteSurfaces` / `placeCubeNetSiteDetails` 完成 version-specific block palette、顶部铺装/标线和相对最终 ground 的设施。设施只写空气或植物，不覆盖已有实体块；道路/建筑/水体与地标保护来自完整来源。
-- 场地表面在 fill 后写入，在 vanilla stage 后恢复和清理本列植物，再进行 custom trees 与 realtime snow。邻块未来树冠的全局写入 guard、真实积雪回放仍待完成。
+- `placeCubeNetSiteSurfaces` / `placeCubeNetSiteDetails` 完成原生 block palette、顶部铺装/标线和相对最终 ground 的设施。设施只写空气或植物，不覆盖已有实体块；道路/建筑/水体与地标保护来自完整来源。
+- 场地表面在 fill 后写入，在 vanilla stage 后恢复和清理本列植物，再进行树木与 realtime snow。提交 `3a18ac6` 新增了邻块植被写入 guard 和生产自动高程 anchors，具体边界如下。
 - apron 始终使用 canonical target face/U/V，owner 未加载也可生成同一地表/设施；真正跨物理 face 的完整平台保留明确失败，尚未引入多 face 平台求解。
 - `directLodFeatureSafe()` 继续保持 `false`，DH 保持真实区块路径；没有声明 direct LOD 设施完整性或真实世界视觉一致。
 - 复用代码归属和上游许可证保持；打包产物 LICENSE/NOTICE 可访问性仍需独立发布检查。
 
+### 植被保护与自动高程锚点
+
+- 硬质面不产生 custom-tree anchor；原生 vanilla decoration 及原生树木
+  feature 使用 `guardSiteVegetationLevel` 包装的 `WorldGenLevel.setBlock`，
+  拒绝在 hard-site 最终地表及以上写入识别为植被的方块。程序化树木
+  另有按目标 canonical 列的 placement guard，从相邻那一块长出的树冠
+  也受约束。公园等保留自然植被，地下、清理/非植被写入不被一概禁止。
+  这不是对任意 mod、运行期玩家编辑或绕过这些入口的所有写入的全局拦截。
+- `prepareSiteInputs` 调用 `resolveSiteAutoAnchors`，从完整保护邻域的
+  正常地面道路和道路面提取与可用场地四邻接的候选（自然 ground Y
+  分别 +1、+0）；桥/隧道不作为同层入口锚点。地面接触建筑通过
+  `BuildingHeightPlan` 计算候选门槛的 `floorY-1`，识别出的入口带有
+  更高优先级，边缘候选次之。悬空建筑 part 不作为地面入口。
+- 每个连接整平组按候选优先级、高程和坐标确定性排序、逐格去重并
+  取中间候选，检查整个组的最大挖填预算；不满足时不强行采用此自动
+  anchor。建筑锚点当前自然基底来自质心/局部可用足迹中位数，
+  不等于实际建筑 writer 的整 footprint/group 4×4 median 地基采样。
+  道路锚点同样是自然地形近似，不保证拟合真实桥头/门槛、最终路面
+  或任意坡地接缝。真实 DEM、入口衔接、完整装饰/积雪与客户端验收
+  仍需单独验证。
+
+`CubeNetSiteProtectionAndAnchorTest` 覆盖合成原生区块正/反序树冠、
+vanilla 包装入口、确定性正常道路/建筑锚点和冲突候选/桥梁/极端值；
+`SitePlanTest` 覆盖纯规划。它们提供回归范围，不证明所有真实场地
+或第三方装饰路径。
+
 ## 验收与证据
+
+当前专题入口（不要求外部区域世界或启动 Minecraft 客户端/服务器）：
+
+```sh
+./gradlew :mc1201:test \
+  --tests 'com.yucareux.tellus.worldgen.CubeNetSite*' \
+  --tests 'com.yucareux.tellus.worldgen.site.*' \
+  --tests 'com.yucareux.tellus.worldgen.SiteGroundMaterializerTest' \
+  --tests '*OsmSite*Test'
+```
+
+已有依赖缓存时可加 `--offline`。这些选择覆盖 source/布局/规划/
+组件 runtime、整数材质化以及原生 ProtoChunk 场景；不把任何代码
+审查当作新运行结果。历史区域审计 `RegionalSiteAuditTest` 还绑定
+原 Workshop 本地数据目录，默认跳过，不能在缺少该目录时通过开启
+审计属性重现；它也不是标准原生区块测试。
 
 2026-11-17 第一阶段实际执行结果（历史，第二阶段见独立说明和回执）：
 
@@ -134,11 +221,12 @@ flowchart TD
 
 扩大区域测试曾暴露 `Map.copyOf` 对密集 FaceCell 哈希的退化：超时运行的线程栈停在 `ImmutableCollections.MapN.probe`。大坐标表已使用私有、构造后不再修改的 HashMap 只读视图，避免开放寻址构造的聚集。新增 448×448 格回归，两版本实测 0.751s / 0.621s；区域任务修复后约 4s 完成。首次超时运行已取消，不计为成功样本。
 
-完整验证回执（历史本地报告，未纳入 Git：`output/tellus-site-phase1-20261117/verification-receipt.json`） 包含源摘要、命令、逐套件数量与边界说明；区域审计（历史本地报告，未纳入 Git：`output/tellus-wangjiang-campus-radius1km-20261115/verification/site-generation-acceptance/regional-phase1-20261117-2006.json`） 保留逐候选结果。没有模组部署、存档重生成或客户端操作。
+完整验证回执（历史本地报告，未纳入 Git：`output/tellus-site-phase1-20261117/verification-receipt.json`） 当时包含源摘要、命令、逐套件数量与边界说明；区域审计（历史本地报告，未纳入 Git：`output/tellus-wangjiang-campus-radius1km-20261115/verification/site-generation-acceptance/regional-phase1-20261117-2006.json`） 当时保留逐候选结果。这些外部路径不是当前仓库保证可用的输入。该阶段没有模组部署、存档重生成或客户端操作。
 
-现有 [RegionalSiteAuditTest](../mc1201/src/test/java/com/yucareux/tellus/worldgen/site/RegionalSiteAuditTest.java#L43) 使用固定 Y=80 和空保护回调，属于纯几何/布局测试。本轮已执行两版本定向 Gradle 测试；真实区域的纯规划审计单独执行和记录。它们均不等同原生区块、真实 DEM 或客户端验收。
+现有 [RegionalSiteAuditTest](../mc1201/src/test/java/com/yucareux/tellus/worldgen/site/RegionalSiteAuditTest.java) 使用固定 Y=80 和空保护回调，属于纯几何/布局测试。该历史阶段执行过两版本定向 Gradle 测试；真实区域的纯规划审计单独执行和记录。它们均不等同原生区块、真实 DEM 或客户端验收。
 
-第二阶段新增合成 native 验证后，以下完整验收目标仍需逐项扩大：
+第二阶段和后续 guard/anchor 提交已经覆盖部分合成原生验证；仍需
+沿以下维度将范围扩展至真实区域和实际运行环境：
 
 1. 源状态、闭合线/面、多环/洞、分离部件、室内场地、无数量/多数量、材质缺失和冲突样例。
 2. 独立完整区块顺序、倒序及并发生成；不共享同一预先计算对象也获得一致平台和材质。

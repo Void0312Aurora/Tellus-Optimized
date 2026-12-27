@@ -2,6 +2,8 @@
 
 > Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
 
+**后续生产接线：** 2026-11-14 是本地修复与独立验证快照，下文的“原客户端/JAR、正式世界未重生成”仅描述当时。多层道路 profile/overlay/cache 随后纳入 [fa1dd48](https://github.com/Void0312Aurora/Tellus-Optimized/commit/fa1dd48c91d3676526f9f88c7514cc844733a5ef)，[661eb61](https://github.com/Void0312Aurora/Tellus-Optimized/commit/661eb6194e56e1c88e5d94e860bb4c7944ff60dc) 接入原生生成器，当前实现见 [CubeNetChunkGenerator](../../../mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java)。后续场地锚点见 [3a18ac6](https://github.com/Void0312Aurora/Tellus-Optimized/commit/3a18ac66dfec158e7f0c962c361feeb7cfa00ccb)。已有区块不会因安装新 JAR 而自动重生成；也不重新宣称整个真实地图、所有复杂立交及 seam 已通过验收。
+
 本轮修复本地自定义 Cube-Net 道路绘制规则，覆盖 Minecraft 1.20.1 实现及 mc1211 共用实现。1.20.1 完整构建、原生区块测试、并行测试与 1.21.1 编译均通过。正式 10km 世界没有由本轮操作重生成，正在运行的客户端仍使用原来的 JAR；修复构建单独存放。
 
 ## 代码行为
@@ -58,9 +60,9 @@ SHA-256 475dd4c0d556fde6b94e4b342bf6961caf3bccec7c74457b2672b852b411443e
 原运行包 SHA-256 2c45e803725435013b1c6dfd149a3a78787cd7bc26a6e0633a3d302bf4b2a648
 ```
 
-最终证据保存在工作区的 `output/tellus-wangjiang-regen-20261112/client-reports/road-fix-20261114`，包括：release 构建日志、release JUnit XML、独立 checker 结果、完整 source/classes/JAR fingerprint、相对本轮开始前工作树的修复补丁、原有工作树保留检查，以及单独的最终构建。此前已有修改在其原基线上保留；修复补丁按该基线生成，并非把其他未提交工作混成此次修复。
+当时最终证据保存在外部工作区的 `output/tellus-wangjiang-regen-20261112/client-reports/road-fix-20261114`（原材料未纳入 Git，不能从归档提交直接恢复），包括：release 构建日志、release JUnit XML、独立 checker 结果、完整 source/classes/JAR fingerprint、相对本轮开始前工作树的修复补丁、原有工作树保留检查，以及单独的最终构建。此前已有修改在其原基线上保留；修复补丁按该基线生成，并非把其他未提交工作混成此次修复。
 
-真实存档验证保存在独立目录的 `pregen/progress.json` 与 `native-full-coverage.json`。原正式世界的绑定指纹、生成计划及原客户端安装未替换。
+当时真实存档验证保存在外部独立目录的 `pregen/progress.json` 与 `native-full-coverage.json`（历史路径，未纳入 Git）。原正式世界的绑定指纹、生成计划及原客户端安装未替换。
 
 ## 明确边界
 
