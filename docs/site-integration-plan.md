@@ -1,6 +1,6 @@
 # Arnis 场地复用与 Tellus 接入设计
 
-审查日期：2026-11-17。目标版本：Minecraft 1.20.1 与共享 1.21.1 Cube-Net 路径。
+审查日期：2026-11-17。历史双版本记录保留；当前活动 target 为 Minecraft Fabric 1.20.1。
 
 本文记录第一阶段历史与第二阶段实际接线。现已加入默认关闭的规范化场地 runtime、整数最终地表、两版 native surface/fixture writer 与 rotated apron 路径；部署和存档保持不动。第二阶段的实际实现、合成原生证据与剩余边界见 [原生接线说明](site-native-phase2.md)，下文第一阶段统计仍保留为历史证据。
 
@@ -11,7 +11,7 @@
 - TRACK 首版只支持每个连通部件均有真实内洞的显式环带面。单外圈给出 `AMBIGUOUS_TRACK_AREA`，不猜内场、不采高程、不挖填；室内设施给出 `INDOOR`。有洞环带按原始足迹铺装与找平，内场不进入求解或外侧过渡。
 - `ArnisSiteLayout` 不再推断胶囊环或把请求的八道静默缩为四道；当前只绘真实环带边界线，完整分道布局明确延后。球场准入检查整个用到的栅格及保护区，任何关键范围被切断则省略该球场标线与设施、保留合法底面。
 - `CubeNetSiteOverlay` 新增 `earthworkOwnerAt / surfaceOwnerAt / surfaceAt / markedAt / surfaceCells / fixtures`。过渡土方不拥有材质，空贡献继续保留下层覆盖，设施只来自最终铺装 owner。邻域累计预算超限时整体给出无写入结果，避免任意前缀通过。仅相邻而不相交的硬质面不再强制共平台。
-- [CubeNetSitePreparation](../src/main/java/com/yucareux/tellus/worldgen/site/CubeNetSitePreparation.java) 逐完整足迹与交互范围扩展源查询，返回不可变输入快照；覆盖缺口、预算或边界不支持时不暴露可规划的部分列表。`readyForPlanning` **只说明源输入准备完成，不表示可以写 native 区块**。查询预算仍受 seed 窗口影响，后续组件求解和缓存须使用归一化完整组件及版本，不能拿整个 Snapshot 作为几何身份。
+- [CubeNetSitePreparation](../mc1201/src/main/java/com/yucareux/tellus/worldgen/site/CubeNetSitePreparation.java) 逐完整足迹与交互范围扩展源查询，返回不可变输入快照；覆盖缺口、预算或边界不支持时不暴露可规划的部分列表。`readyForPlanning` **只说明源输入准备完成，不表示可以写 native 区块**。查询预算仍受 seed 窗口影响，后续组件求解和缓存须使用归一化完整组件及版本，不能拿整个 Snapshot 作为几何身份。
 - 可选区域审计将原 48 个候选区分为 46 个面积输入与两条源语义跳过；两条记录仍逐项报告，不按生成成功计数。当前测试证据见后续验证记录。
 
 
@@ -23,12 +23,12 @@
 
 | 组件 | 当前能力 | 运行时缺口 |
 |---|---|---|
-| [TellusOsmSiteSource](../src/main/java/com/yucareux/tellus/world/data/osm/TellusOsmSiteSource.java#L28) | 本地 manifest/SHA256、任意地理 bbox、完整多环足迹、覆盖检查 | 区域扩展、来源刷新生命周期与真实区域验收 |
-| [SitePlan](../src/main/java/com/yucareux/tellus/worldgen/site/SitePlan.java#L18) | 整片高程、最大挖填量、外侧过渡、保护区与锚点 | 真实区域/DEM 验收、自动道路/入口 anchors、更多跑道角色 |
-| [CubeNetSiteOverlay](../src/main/java/com/yucareux/tellus/worldgen/site/CubeNetSiteOverlay.java#L16) | 连通场地平台、顺序稳定的优先级、有限缓存 | 生产多来源统一热更新 epoch、精确 mask 最小组件 |
-| [ArnisSiteLayout](../src/main/java/com/yucareux/tellus/worldgen/site/ArnisSiteLayout.java#L20) | 球场、车位、绿地铺装；多场、羽毛球、乒乓球、跑道扩展 | 更多几何拟合、运动设施、真实尺度与区域验收 |
+| [TellusOsmSiteSource](../mc1201/src/main/java/com/yucareux/tellus/world/data/osm/TellusOsmSiteSource.java#L28) | 本地 manifest/SHA256、任意地理 bbox、完整多环足迹、覆盖检查 | 区域扩展、来源刷新生命周期与真实区域验收 |
+| [SitePlan](../mc1201/src/main/java/com/yucareux/tellus/worldgen/site/SitePlan.java#L18) | 整片高程、最大挖填量、外侧过渡、保护区与锚点 | 真实区域/DEM 验收、自动道路/入口 anchors、更多跑道角色 |
+| [CubeNetSiteOverlay](../mc1201/src/main/java/com/yucareux/tellus/worldgen/site/CubeNetSiteOverlay.java#L16) | 连通场地平台、顺序稳定的优先级、有限缓存 | 生产多来源统一热更新 epoch、精确 mask 最小组件 |
+| [ArnisSiteLayout](../mc1201/src/main/java/com/yucareux/tellus/worldgen/site/ArnisSiteLayout.java#L20) | 球场、车位、绿地铺装；多场、羽毛球、乒乓球、跑道扩展 | 更多几何拟合、运动设施、真实尺度与区域验收 |
 
-[共享源入口](../src/main/java/com/yucareux/tellus/worldgen/TellusWorldgenSources.java) 已懒加载注册场地源。[1.20.1 生成器](../mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java) 与 [1.21.1 生成器](../shared/mc1211/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java) 现以独立的 `tellus.sites.enabled` 开关接入；默认关闭，不被 roads/buildings 的提前返回短路。Native fill 前应用最终整数地表，装饰核心恢复铺装及设施；当前状态为“可测试的原生实验路径已接线，真实 DEM/存档/DH 可视验收另行进行”。
+[共享源入口](../mc1201/src/main/java/com/yucareux/tellus/worldgen/TellusWorldgenSources.java) 已懒加载注册场地源。[1.20.1 生成器](../mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java) 以独立的 `tellus.sites.enabled` 开关接入；默认关闭，不被 roads/buildings 的提前返回短路。Native fill 前应用最终整数地表，装饰核心恢复铺装及设施；当前状态为“可测试的原生实验路径已接线，真实 DEM/存档/DH 可视验收另行进行”。
 
 已有 [Arnis 适配说明](arnis-site-reuse.md) 记录上游版本、许可证与改动范围。其文档中的几何约束仍须逐项与代码核验；文档宣称不替代运行证据。
 
@@ -134,9 +134,9 @@ flowchart TD
 
 扩大区域测试曾暴露 `Map.copyOf` 对密集 FaceCell 哈希的退化：超时运行的线程栈停在 `ImmutableCollections.MapN.probe`。大坐标表已使用私有、构造后不再修改的 HashMap 只读视图，避免开放寻址构造的聚集。新增 448×448 格回归，两版本实测 0.751s / 0.621s；区域任务修复后约 4s 完成。首次超时运行已取消，不计为成功样本。
 
-[完整验证回执](../../../output/tellus-site-phase1-20261117/verification-receipt.json) 包含源摘要、命令、逐套件数量与边界说明；[区域审计](../../../output/tellus-wangjiang-campus-radius1km-20261115/verification/site-generation-acceptance/regional-phase1-20261117-2006.json) 保留逐候选结果。没有模组部署、存档重生成或客户端操作。
+完整验证回执（历史本地报告，未纳入 Git：`output/tellus-site-phase1-20261117/verification-receipt.json`） 包含源摘要、命令、逐套件数量与边界说明；区域审计（历史本地报告，未纳入 Git：`output/tellus-wangjiang-campus-radius1km-20261115/verification/site-generation-acceptance/regional-phase1-20261117-2006.json`） 保留逐候选结果。没有模组部署、存档重生成或客户端操作。
 
-现有 [RegionalSiteAuditTest](../src/test/java/com/yucareux/tellus/worldgen/site/RegionalSiteAuditTest.java#L43) 使用固定 Y=80 和空保护回调，属于纯几何/布局测试。本轮已执行两版本定向 Gradle 测试；真实区域的纯规划审计单独执行和记录。它们均不等同原生区块、真实 DEM 或客户端验收。
+现有 [RegionalSiteAuditTest](../mc1201/src/test/java/com/yucareux/tellus/worldgen/site/RegionalSiteAuditTest.java#L43) 使用固定 Y=80 和空保护回调，属于纯几何/布局测试。本轮已执行两版本定向 Gradle 测试；真实区域的纯规划审计单独执行和记录。它们均不等同原生区块、真实 DEM 或客户端验收。
 
 第二阶段新增合成 native 验证后，以下完整验收目标仍需逐项扩大：
 

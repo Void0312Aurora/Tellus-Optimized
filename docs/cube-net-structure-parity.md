@@ -1,6 +1,6 @@
 # Cube-Net structure parity（2026-11-10更新）
 
-本文逐项记录 Cube-Net 与原生 Earth 结构行为的对照。EarthChunkGenerator 保持不变；实现位于 `mc1201` 与 `shared/mc1211` 的 CubeNetChunkGenerator，公共采样谓词位于 `src/main`。
+本文逐项记录 Cube-Net 与原生 Earth 结构行为的对照。EarthChunkGenerator 保持不变；当前实现和公共采样谓词位于 `mc1201/src/main`；下文另保留历史双版本验证。
 
 | 缺口 | Cube-Net 实现 | 状态/限制 |
 | --- | --- | --- |
@@ -16,12 +16,11 @@
 | 10 `findNearestMapStructure` | `skipKnownStructures=true` 直接返回 null；其余查询走父类。 | 已实现探险地图保护；未启动 MC。 |
 | 11 远古城市结构生群系查询 | CubeNetBiomeSource 提供嵌套 begin/end query depth；findNearestMapStructure 识别 ancient_city 查询后启用 probe，地下深度返回 deep_dark，避免完整表面/洞穴数据路径。 | 已实现批处理开关；probe 阈值是 Cube-Net 的纯几何近似，需实机结构定位验证。 |
 
-## 两个生成器变体
+## 当前生成器位置
 
 - `mc1201/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java`
-- `shared/mc1211/src/main/java/com/yucareux/tellus/worldgen/CubeNetChunkGenerator.java`
 
-两者都包含 A/B/C/E 的过滤与门控；mc1211 的版本差异仅保留其自身 `ChunkGenerator` API 形状。
+旧 `shared/mc1211` 适配器属于历史移植记录。当前 1.20.1 可用 `./gradlew :mc1201:test --tests "com.yucareux.tellus.worldgen.CubeNet*"` 重新运行相关测试。
 
 ## 阶段提交
 
@@ -41,10 +40,10 @@
 
 ## 2026-11-10补齐与验证
 
-上节保留历史记录，不作为当前状态。当前双版本编译和扩展后的原迁移 cohort（含终审查询预算）：mc1201 **629/629**，mc1211 **620/620**，零失败/跳过。
+上节保留历史记录，不作为当前状态。当时双版本编译和扩展后的原迁移 cohort（含终审查询预算）：mc1201 **629/629**，mc1211 **620/620**，零失败/跳过。
 
-本轮确实启动真实服务器检查神殿 root/child move、原生 reload rebuild、Cube低海平面分支，并生成/保存一个真实 GIS 新 FULL chunk；这是受控原生对象/Mixin烟测，非自然结构 starts 或客户端视觉验收。精确状态、原始报告和回退边界见[本轮验证](validation/cube-net-structure-fix-20261110/README.md)。
+该次 2026-11-10 验证确实启动真实服务器检查神殿 root/child move、原生 reload rebuild、Cube低海平面分支，并生成/保存一个真实 GIS 新 FULL chunk；这是受控原生对象/Mixin烟测，非自然结构 starts 或客户端视觉验收。精确状态、原始报告和回退边界见[本轮验证](validation/cube-net-structure-fix-20261110/README.md)。
 
 ## 待实机验证
 
-准备带结构的 datapack 世界，分别在 1.20.1 与 1.21.1 生成：村庄、府邸、废弃营地、要塞、矿井、远古城市、试炼密室、海底神殿。检查结构是否只在合法地表/水域出现、地下 piece 是否整体落在高度范围内、地图查询是否不触发未知结构加载，并保留客户端/服务端日志与结构坐标。
+准备带结构的 Fabric 1.20.1 datapack 世界，按当前目标原生结构注册表实际生成：村庄、府邸、废弃营地、要塞、矿井、远古城市、试炼密室、海底神殿。检查结构是否只在合法地表/水域出现、地下 piece 是否整体落在高度范围内、地图查询是否不触发未知结构加载，并保留客户端/服务端日志与结构坐标。

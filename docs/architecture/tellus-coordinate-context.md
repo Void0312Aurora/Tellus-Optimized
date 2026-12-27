@@ -1,5 +1,7 @@
 # Tellus Coordinate Context and Generator Ownership
 
+> Historical design document from the multi-version/migration phase. The current branch supports Fabric 1.20.1; proposed interfaces and old file paths describe that historical snapshot, available at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/architecture). The source and tests are authoritative.
+
 > Read-only architecture audit. Scope: `EarthProjection`, `GlobalMapModel`, `SphereWorldModel`, `CubeNetLayout`, `CubeNetAddressAdapter`, `CubeNetApronResolver`, and their current Earth/Cube/Sphere consumers. This document proposes interfaces and migration boundaries; it does not modify source behavior.
 
 ## 1. Executive summary

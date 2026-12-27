@@ -1,5 +1,7 @@
 # Cube-Net 场地原生接线：第二阶段
 
+> 本页保留当时第二阶段接线及双版本验证结果。当前工作树仅构建 Fabric 1.20.1；1.21.1 为历史记录。
+
 本阶段在第一阶段 source / SitePlan / ArnisSiteLayout / Overlay 基础上，增加默认关闭的原生路径。它不是区域真实 DEM、持久化存档或 DH 可视验收完成声明。
 
 ## 启用边界
@@ -47,7 +49,7 @@
 - 纯模型：Source、Preparation、Runtime、SitePlan、Layout、Overlay 与整数覆盖测试。
 - 原生合成：真实 manifest/GeoJSON → Source → Runtime → 两版 generator → 真 ProtoChunk。场景覆盖完整跨块平台、标线/球网、保护列、倒序生成、最终高度查询、覆盖缺口写入前失败、设施占位与无 owner 的旋转 apron。
 - 既有回归：道路、建筑、LOD、原始 materializer 与 kernel parity。
-- 本阶段最终命令、JUnit XML 统计、源码摘要与边界以 [第二阶段验证回执](../../../output/tellus-site-phase2-20261117/verification-receipt.json) 为准（相对 Workshop）；正文不把 parse-only 或隔离编译表述为 native 执行通过。两版另有显式 legacy/unified 实际生产路径逐方块一致性测试，并检查 unified TERRAIN stage 的执行记录。
+- 本阶段最终命令、JUnit XML 统计、源码摘要与边界以 第二阶段验证回执（历史本地报告，未纳入 Git：`output/tellus-site-phase2-20261117/verification-receipt.json`） 为准（相对 Workshop）；正文不把 parse-only 或隔离编译表述为 native 执行通过。两版另有显式 legacy/unified 实际生产路径逐方块一致性测试，并检查 unified TERRAIN stage 的执行记录。
 
 后续优先在隔离验收世界使用真实场地包与 DEM，进行源顺序/区块顺序、完整 vanilla 装饰、存档重载及 DH true-chunk 可视对比，再决定是否扩大默认启用范围。
 

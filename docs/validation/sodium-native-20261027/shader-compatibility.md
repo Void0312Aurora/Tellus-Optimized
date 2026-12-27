@@ -1,5 +1,7 @@
 # 光影与 Sodium 原生 seam 兼容性验证（2026-10-27）
 
+> Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
+
 测试实例固定为 Minecraft 1.20.1、Tellus 0.8.4、Sodium 0.5.13、Iris 1.7.6、Indium 1.0.36。使用独立 Prism 数据目录和 `:104` Xvfb，OpenGL 实际渲染器是 Mesa llvmpipe（OpenGL 4.5）。因此本报告验证异常、资源重载和 seam 控制流，不代表 RTX 驱动上的性能或全部 shader 稳定性。
 
 光影包从 Complementary Development 的官方 GitHub release 获取：<https://github.com/ComplementaryDevelopment/ComplementaryReimagined/releases>。
@@ -26,7 +28,7 @@ Iris 版本核验使用 Iris 官方 Modrinth 项目的 1.20.1 版本列表：<ht
 - F3+A：worker 停止并重新启动，无 native 错误；
 - F3+T：ResourceManager 完成重载，无新增 shader Java 异常。
 
-复验日志：[`r55-iris-1.7.6-latest-cube-net.log`](r55-iris-1.7.6-latest-cube-net.log)。复验截图：[`r55-iris-1.7.6-latest-forward.png`](r55-iris-1.7.6-latest-forward.png)、[`r55-iris-1.7.6-latest-reverse.png`](r55-iris-1.7.6-latest-reverse.png)。
+复验日志：[`r55-iris-1.7.6-latest-cube-net.log`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/r55-iris-1.7.6-latest-cube-net.log)。复验截图：[`r55-iris-1.7.6-latest-forward.png`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/r55-iris-1.7.6-latest-forward.png)、[`r55-iris-1.7.6-latest-reverse.png`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/r55-iris-1.7.6-latest-reverse.png)。
 
 
 ## Distant Horizons 组合验证（2026-10-27）
@@ -39,7 +41,7 @@ Iris 版本核验使用 Iris 官方 Modrinth 项目的 1.20.1 版本列表：<ht
 
 DH/Iris 启动阶段仍有一条需要保留的兼容性日志：`Unexpected; somehow the Opaque + Translucent pass ran with shaders on.` 随后 DH 继续完成 shader vertex/fragment 加载、GLProxy 创建和 LOD renderer 初始化，测试过程中没有升级为崩溃或 seam 回退。另有 Iris 设置 `enableDhFog` / `enableSsao` 的 deprecated API 警告，以及 llvmpipe GLSL 未初始化警告；它们没有阻止渲染提交。Tellus 还明确记录当前 DH 构建不能使用 Tellus-managed terrain downloads，将在 startup generation 释放后走 legacy download path，这意味着本轮验证覆盖的是客户端 DH 初始化、数据接收、LOD OpenGL 绑定和 seam 往返，不代表 Tellus 专用远景下载协议已经完成。
 
-DH 证据：[`dh-iris-tellus-latest.log`](dh-iris-tellus-latest.log)、[`dh-tellus-server.log`](dh-tellus-server.log)、[`dh-debug-before-reload.png`](dh-debug-before-reload.png)、[`dh-after-reload.png`](dh-after-reload.png)、[`dh-reverse.png`](dh-reverse.png)。以上段落记录的是 llvmpipe 组合验证。随后已在独立 RTX Prism 实例中完成长距离 DH 与性能补测，结果见 [`rtx-long/dh-rtx-long-20261027.md`](rtx-long/dh-rtx-long-20261027.md)：服务端和客户端 DH SQLite 均持续写入，固定视角下 DH 开启约 186 FPS、关闭约 301 FPS。
+DH 证据：[`dh-iris-tellus-latest.log`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/dh-iris-tellus-latest.log)、[`dh-tellus-server.log`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/dh-tellus-server.log)、[`dh-debug-before-reload.png`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/dh-debug-before-reload.png)、[`dh-after-reload.png`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/dh-after-reload.png)、[`dh-reverse.png`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/dh-reverse.png)。以上段落记录的是 llvmpipe 组合验证。随后已在独立 RTX Prism 实例中完成长距离 DH 与性能补测，结果见 [`rtx-long/dh-rtx-long-20261027.md`](rtx-long/dh-rtx-long-20261027.md)：服务端和客户端 DH SQLite 均持续写入，固定视角下 DH 开启约 186 FPS、关闭约 301 FPS。
 
 ## Tellus DH fork 修复复验（2026-10-27）
 
@@ -61,9 +63,9 @@ Tellus-managed download 回退警告。
 同一实例在 r5.5.1、Iris 1.7.6、Sodium 0.5.13 下完成：正向和反向各
 `sections=1296` native promotion，`shadingTurns=0→3→0`，以及 F3+A、F3+T。
 仍存在的 `BIOME_PALE_GARDEN` 是光影包 uniform 问题，和 DH fork 修复属于不同调用链。
-证据：[`dh-fork-iris-tellus-latest.log`](dh-fork-iris-tellus-latest.log)、
-[`dh-fork-tellus-server.log`](dh-fork-tellus-server.log)、
-[`dh-fork-after-reload.png`](dh-fork-after-reload.png)。
+证据：[`dh-fork-iris-tellus-latest.log`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/dh-fork-iris-tellus-latest.log)、
+[`dh-fork-tellus-server.log`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/dh-fork-tellus-server.log)、
+[`dh-fork-after-reload.png`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/dh-fork-after-reload.png)。
 
 ### 错误来源定位
 
@@ -110,12 +112,12 @@ Iris 曾合并过与 Complementary biome 检查相关的历史 PR：[\#875](http
 
 当前原生 seam 适配在启用 Iris 光影时能完成准备、上传、提交和往返切换。最新可用的 Iris 1.7.6 复验仍复现 `r5.5.1` 的 Pale Garden uniform 异常，因此根因仍是光影包与 Iris/Minecraft 版本组合的兼容性；Tellus seam 路径没有抛出该异常。当前选择保留 `r5.5.1`，把该异常记录为已知的局部回退，并继续验证其新增画质功能；`r5.2.2` 作为无该警告的回退基线保留。前述 llvmpipe 结论不包含 RTX 性能；RTX 原生 OpenGL 的补测已单独记录，仍保留本报告的 shader 兼容性边界。
 
-日志摘录：[`r55-iris-cube-net.log`](r55-iris-cube-net.log)、[`r52-iris-cube-net.log`](r52-iris-cube-net.log)。
-截图：[`r55-active.png`](r55-active.png)、[`r55-forward.png`](r55-forward.png)、[`r55-reverse.png`](r55-reverse.png)、[`r52-forward.png`](r52-forward.png)。
+日志摘录：[`r55-iris-cube-net.log`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/r55-iris-cube-net.log)、[`r52-iris-cube-net.log`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/r52-iris-cube-net.log)。
+截图：[`r55-active.png`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/r55-active.png)、[`r55-forward.png`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/r55-forward.png)、[`r55-reverse.png`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/r55-reverse.png)、[`r52-forward.png`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/r52-forward.png)。
 
 
 ## RTX 长距离 DH 补测（2026-10-27）
 
 独立实例 `tellus-native-shader-dh-fork-rtx-long-20261027` 使用 Tellus DH fork `3.3.1-tellus.1`、Iris 1.7.6、r5.5.1 和 RTX 3090 完成长距离生成及同视角性能对照。DH 配置为生成/同步 8192 blocks、生成边界 512 chunks；从全新活动缓存传送到 8192 和 4096 坐标后，最终服务端 `FullData=105144`、客户端 `FullData=61580`，客户端 F3 显示远程生成请求 `Failed: 0`。固定视角 FPS 对照为 DH 关闭约 301、开启约 186；开启时 NVIDIA 监控约 223 W、6.4 GiB VRAM。服务端曾出现一次 2665 ms / 53 ticks 追赶延迟，关闭时 world-gen queue 报告 0 incomplete tasks。
 
-该补测仍运行在 `minecraft:overworld`；Tellus cube-net/sphere 维度未加载，不能把长距离结论直接外推到球面维度。`BIOME_PALE_GARDEN` 仍是 Iris 1.7.6 与 r5.5.1 的已知局部 uniform 警告，未导致崩溃。完整证据见 [`rtx-long/dh-rtx-long-20261027.md`](rtx-long/dh-rtx-long-20261027.md) 和 [`rtx-long/dh-rtx-long-20261027.json`](rtx-long/dh-rtx-long-20261027.json)。
+该补测仍运行在 `minecraft:overworld`；Tellus cube-net/sphere 维度未加载，不能把长距离结论直接外推到球面维度。`BIOME_PALE_GARDEN` 仍是 Iris 1.7.6 与 r5.5.1 的已知局部 uniform 警告，未导致崩溃。完整证据见 [`rtx-long/dh-rtx-long-20261027.md`](rtx-long/dh-rtx-long-20261027.md) 和 [`rtx-long/dh-rtx-long-20261027.json`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/rtx-long/dh-rtx-long-20261027.json)。

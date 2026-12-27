@@ -1,0 +1,10 @@
+# Validation and historical evidence
+
+Current build target: Fabric 1.20.1 (`mc1201`). Dated reports below describe their original source snapshots and are not proof of a newer checkout's build or gameplay acceptance.
+
+- [Cube-Net acceptance matrix](cube-net-acceptance-matrix-20261106/README.md): automated static contract plus manual client cases; rendering and M11 remain separately gated.
+- [Current travel-test replay entry](mc1201-themed-delivery-20261110/README.md), [travel parity](cube-net-travel-parity-20261110/README.md), [structure parity](cube-net-structure-fix-20261110/README.md), and [road checker](cube-net-road-fix-20261114/README.md).
+- [Native runtime](native-runtime-default/README.md), [production entrypoints](unified-native-production/README.md), [save/restart](round68-live-lifecycle/README.md), [crash recovery](native-crash-recovery/README.md), and [sea-offset restart](native-sea-offset-restart/README.md): dated findings and their scope.
+- [Historical column/biome manifests](round59-production-integration/manifests/) and the [corrected travel manifests](cube-net-travel-parity-20261110/final/fresh-parity-manifests.zip) preserve meaningful replay input, alongside [terrain results](terrain-stability-20261026/) and compact renderer results. Geometry experiments and reproducible research artifacts remain under [research](../research/).
+
+The full historical snapshots, logs, screenshots, test reports, SNBT, intermediate phase reviews and exact rollback bytes are preserved in Git at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation). They are no longer copied into active source development. Recover an original byte stream with `git show 5abcc47:<repository-relative-path>`, or inspect that commit in a separate worktree. No results were recomputed or re-labelled as current passes. Original GIS world/cache templates and external datasets are not part of this repository; historical real-world tests still require those inputs.

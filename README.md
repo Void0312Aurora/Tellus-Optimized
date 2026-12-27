@@ -45,7 +45,7 @@ From the repository root:
 ./gradlew :mc1201:check
 ```
 
-`./gradlew build` also builds the single active module. Source sets are the standard `mc1201/src/main`, `mc1201/src/client` and `mc1201/src/test`; Fabric's separate client sources remain distinct from server-safe code. See [Cube-Net generator](docs/cube-net-generator.md), [Tellus GPS](addons/tellus-gps/README.md), [research](docs/research/) and the [historical validation](docs/validation/) for geometry, tooling and retained historical results.
+`./gradlew build` also builds the single active module. Source sets are the standard `mc1201/src/main`, `mc1201/src/client` and `mc1201/src/test`; Fabric's separate client sources remain distinct from server-safe code. See [Cube-Net generator](docs/cube-net-generator.md), [Tellus GPS](addons/tellus-gps/README.md), [research](docs/research/) and the [validation index](docs/validation/README.md) for geometry, tooling and retained historical results.
 
 ## Features
 

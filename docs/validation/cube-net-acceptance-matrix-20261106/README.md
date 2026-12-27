@@ -1,5 +1,7 @@
 # Cube-Net 验收矩阵（2026-11-06）
 
+> Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
+
 本矩阵把接缝渲染与跨面运行的验收项拆成两层：**可自动断言的服务端/代码契约** 与 **必须人工执行的客户端观察**。自动层由 `tools/check_cube_net_acceptance.py` 执行，只能证明代码路径与版本门禁仍在位，不能证明渲染、移动或多人行为。
 
 ## 被测组合

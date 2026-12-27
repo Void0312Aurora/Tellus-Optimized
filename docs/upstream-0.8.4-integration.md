@@ -1,5 +1,7 @@
 # Upstream 0.8.4 integration assessment
 
+> Historical upstream/migration record. Its old build targets, source paths and test results describe a prior checkout, not current support. This branch builds Fabric 1.20.1 only; exact history is available at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88).
+
 Date: 2026-10-26. This is a local integration branch, not a published release.
 
 ## Inputs and isolation

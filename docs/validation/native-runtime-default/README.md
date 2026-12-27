@@ -1,10 +1,12 @@
 # Accepted reversible native runtime default
 
+> Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
+
 ## Result
 
 The requested production migration gates are complete for **mc1201 / mc1211**. Their real loader bootstrap now selects `UNIFIED` without a JVM mode flag. Explicit `-Dtellus.worldgen.pipeline=legacy` restores the legacy generation/lifecycle route at the next startup, with no stored-format migration. Standalone construction stays explicit/legacy until the supported native bootstrap runs; other Minecraft release profiles are not promoted.
 
-This is an actual production connection, not a replacement hierarchy: [the host](../../../src/main/java/com/yucareux/tellus/worldgen/runtime/TellusNativeRuntimeHost.java) registers the existing Earth/Cube/Sphere typed adapters in the existing identity registry and lifecycle manager. The existing generator owns the four native generation stages and existing writer/provider/kernel path. Minecraft still owns chunk statuses, neighbourhood access and saves.
+This is an actual production connection, not a replacement hierarchy: [the host](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/worldgen/runtime/TellusNativeRuntimeHost.java) registers the existing Earth/Cube/Sphere typed adapters in the existing identity registry and lifecycle manager. The existing generator owns the four native generation stages and existing writer/provider/kernel path. Minecraft still owns chunk statuses, neighbourhood access and saves.
 
 | Final acceptance | mc1201 | mc1211 |
 |---|---|---|
@@ -56,11 +58,11 @@ The real initial logs/reports are retained, not replaced with passing claims.
 
 This closes the requested blockers and reversible native default rollout, retaining:
 
-- [Earth underground/geology/ore, shared realtime snow and surface production fixes](../production-stage-unblock/validation.json).
+- [Earth underground/geology/ore, shared realtime snow and surface production fixes](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/production-stage-unblock/validation.json).
 - [Native four-stage provider/kernel/writer composition and whole-chunk entrypoint parity](../unified-native-production/README.md).
-- [Real two-chunk hard termination, durable QUARANTINED journal, failed-startup admission, recovery before prepareLevels, save-queue resumption and second restart](../native-crash-recovery/validation.json).
+- [Real two-chunk hard termination, durable QUARANTINED journal, failed-startup admission, recovery before prepareLevels, save-queue resumption and second restart](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/native-crash-recovery/validation.json).
 - [Non-default heightOffset, unchanged legacy sea decoding and two stored-LevelStem reloads without sea drift](../native-sea-offset-restart/README.md).
-- [Round68 real nonempty block entity/inventory, block/fluid ticks and duplicate markers across native save/restart](../round68-live-lifecycle/validation.json), retained without expanding/repopulating its fixture.
+- [Round68 real nonempty block entity/inventory, block/fluid ticks and duplicate markers across native save/restart](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/round68-live-lifecycle/validation.json), retained without expanding/repopulating its fixture.
 
 This does not claim active loaded-chunk disk-batch replacement, uncooperative external writer coordination, general cross-neighbour atomic decoration or power-loss durability. Those are unchanged boundaries, not additional conditions substituted for this objective.
 
@@ -74,4 +76,4 @@ Operational rollback is a clean restart with:
 
 No saved generator/schema conversion is needed. Live mode hot-switching is intentionally absent: a generator keeps its constructor-selected mode for its lifetime.
 
-Source rollback parent is `4f2b81ac444c1ba6e008299b9346dec576266271`, tree `c74e0e890979559c3844e77b90c425d1a3429603`. The final recovery checkpoint uses an isolated Git index, verifies restoring every changed path produces exactly that parent tree, and leaves the real branch, HEAD and index untouched. Complete evidence/source hashes are in [validation.json](validation.json).
+Source rollback parent is `4f2b81ac444c1ba6e008299b9346dec576266271`, tree `c74e0e890979559c3844e77b90c425d1a3429603`. The final recovery checkpoint uses an isolated Git index, verifies restoring every changed path produces exactly that parent tree, and leaves the real branch, HEAD and index untouched. Complete evidence/source hashes are in [validation.json](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/native-runtime-default/validation.json).

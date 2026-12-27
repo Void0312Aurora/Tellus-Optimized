@@ -1,5 +1,7 @@
 # Arnis site reuse: native-face planar layouts
 
+> The dated phase results include historical 1.21.1 checks; the active Tellus target is Fabric 1.20.1. These results are not a new run.
+
 ## Phase-one correction (2026-11-17)
 
 The Java adaptation now admits track earthworks only for explicit area geometry

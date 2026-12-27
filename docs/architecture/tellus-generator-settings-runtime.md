@@ -1,5 +1,7 @@
 # Tellus generator settings/runtime abstraction
 
+> Historical design document from the multi-version/migration phase. The current branch supports Fabric 1.20.1; proposed interfaces and old file paths describe that historical snapshot, available at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/architecture). The source and tests are authoritative.
+
 **Status:** read-only architecture audit and interface design; no Java source was changed.
 
 **Scope:** `EarthGeneratorSettings`/`EarthChunkGenerator`, Cube-Net (`CubeNetBiomeSource.Settings`, `CubeNetChunkGenerator`, `CubeNetRuntime`), spherical faces (`SphereFaceChunkGenerator`, `SphereFaceRuntime`), `TellusCommon`, `TellusRealtimeManager`, Distant Horizons (DH), Voxy, and Tellus-managed terrain downloads.
