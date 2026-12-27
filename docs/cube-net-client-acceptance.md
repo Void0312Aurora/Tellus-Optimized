@@ -122,7 +122,7 @@ New-Item -ItemType Directory -Force -Path "$serverRun/world/datapacks" | Out-Nul
 
 python tools/create_cube_net_datapack.py `
   --output "$serverRun/world/datapacks/cube-net" `
-  --world tellus:earth --scale 1000 --sea-level 100 --min-y 80 --height 64 `
+  --world tellus:earth --scale 1000 --sea-level 96 --min-y 80 --height 64 `
   --apron-chunks 8 --fixed-plains
 
 Copy-Item tools/fixtures/cube-net-client "$serverRun/world/datapacks/client-test" -Recurse
@@ -134,10 +134,15 @@ a non-empty pack. Keep exactly one Cube-Net dimension in this disposable server
 for seam routing. The basic pack contains `tellus_test:*`; the second contains
 `tellus_visualtest:*`. All writes are limited to this new test world. The
 example uses a bounded height and fixed plains/analytic terrain, not a real GIS
-or full-feature acceptance profile. With `--fixed-plains`, the generated biome
-source is fixed and has no Cube-Net `settings` object: settings-specific CLI
-toggles such as `--no-roads` and `--no-buildings` therefore would not be
-serialized in this fixture. The server JVM properties below disable those
+or full-feature acceptance profile. Sea level 96 leaves the Y=99 fixture
+runways above the base analytic terrain and its water: the synthetic elevation
+is bounded by ±48 metres, and at scale 1000 the base solid top is at most
+Y=97. This avoids the old sea-100/Y=99 runway's wet or obstructed walking
+conditions; it is not a guarantee that other features cannot obstruct a route.
+Historical runs retain their original settings. With `--fixed-plains`, the
+generated biome source is fixed and has no Cube-Net `settings` object:
+settings-specific CLI toggles such as `--no-roads` and `--no-buildings`
+therefore would not be serialized in this fixture. The server JVM properties below disable those
 two native feature routes through the actual generator fallback defaults.
 Other features retain their own defaults; analytic terrain does not by itself
 promise that every geographic data source is bypassed.
@@ -206,14 +211,20 @@ forward with W across the colored stripe. Do not use `/tp` to cross the edge:
 that bypasses the movement path being tested. For the cut/return pair, first
 run `/function tellus_visualtest:visual_setup` to create the full extended
 runway. The basic `cut` function only builds short platforms and `return`
-only repositions the player; don’t interpret falling off an incomplete test
-runway as a seam failure.
+only repositions the player. After each setup (including the visual routes
+below), verify that the measured centerline has a solid floor at Y=99 and
+clear, dry space at Y=100..101, including the apron and canonical landing.
+Clear obstructing cells on these disposable runways if necessary, without
+removing landmarks or the separate fluid probes. Start walking only at
+Y=100 with flight disabled and `OnGround: 1b` (check
+`/data get entity @s OnGround`); do not interpret a wet, obstructed or
+incomplete test runway as a seam failure.
 
 | Chat command | Start | Expected movement |
 | --- | --- | --- |
 | `/function tellus_test:direct` | X=5120.5, Y=100, Z=-10235.5; yaw=180 | Walk north across Z=-10240. Coordinates continue normally. |
-| `/function tellus_test:cut` | X=15360.5, Y=100, Z=-5.5; yaw=0 | Walk south across Z=0. Arrive near X=10216, Z=5120.5, facing east (yaw=90). |
-| `/function tellus_test:return` | X=10215.5, Y=100, Z=5120.5; yaw=270 | Walk east across X=10240. Arrive near X=15360.5, Z<0, facing south (yaw=180). |
+| `/function tellus_test:cut` | X=15360.5, Y=100, Z=-5.5; yaw=0 | Walk south (+Z) across Z=0, continue into the apron, then rebase near X=10216, Z=5120.5, facing west (yaw=90). |
+| `/function tellus_test:return` | X=10215.5, Y=100, Z=5120.5; yaw=270 | Walk east (+X) across X=10240, continue into the apron, then rebase near X=15360.5, Z=-24, facing north (yaw=±180). |
 
 Record falling, rubber banding, repeated transfer, camera rotation, missing
 chunks, disconnection, and the time until destination chunks appear. Repeat the
@@ -225,9 +236,10 @@ Current routing materializes a configured native apron outside each cut seam
 The apron is generated from canonical target-face columns and is sent through
 the ordinary `ChunkMap`/client chunk path, so water, heightmaps, vanilla block
 models, and the normal light stage are exercised by the same mechanism as
-ordinary terrain. Crossing first corrects the player into that source-chart
-apron; after 24 blocks of depth the runtime rebases to the canonical target
-face.
+ordinary terrain. Crossing first continues into the source-chart apron.
+In this eight-chunk configuration the runtime starts the canonical rebase
+at a depth of at least 24 blocks; the transfer still waits for readiness.
+Check the destination coordinates and yaw on commit, not at the cut itself.
 
 This is a native terrain slice, not a full acceptance result. Persistence
 ownership for derived chunks, entities, block entities, directional block

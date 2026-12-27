@@ -49,9 +49,9 @@ python tools/check_cube_net_acceptance.py --with-gradle   # 追加契约测试
 | M3 | 保存编辑恢复 + 告示牌/箱子同步 | 编辑 overlay 不丢、容器界面可用 | 历史记录通过，本次未重跑 |
 | M4 | GeoTP 传送到另一面 | 落地位置正确、进度条出现并在到达后消失 | **未验收** |
 | M5 | Sodium 0.5.13 原生 staging 正/反向 | 无黑帧跳变、相机不翻转 | 历史记录通过，本次未重跑 |
-| M6 | Sodium 非 0.5.13 版本 | 按 A12 分支 fail closed，不出现半渲染 | 未跑 |
+| M6 | Sodium 非 0.5.13 版本 | 按 A12 分支 fail closed，不出现半渲染 | [历史实机记录](../../sodium-native-seam-rendering.md)：`0.5.12-beta.2+mc1.20.1` 正常渲染、拒绝 preparation/transfer 并留在源 chart；本次未重跑，其他版本未覆盖。 |
 | M7 | Iris 1.7.6，关闭 shader | 与 M5 同标准 | 历史记录通过，本次未重跑 |
-| M8 | Iris 1.7.6，开启 shader | 与 M5 同标准 | [2026-10-27 历史受控运行](../sodium-native-20261027/shader-compatibility.md)已观察 shader-on 正反向 promotion / 资源重载；r5.5.1 有 Iris uniform 兼容警告。完整视觉验收仍未闭合，本次未重跑。 |
+| M8 | Iris 1.7.6，开启 shader | 与 M5 同标准 | [2026-10-27 历史受控运行](../sodium-native-20261027/shader-compatibility.md)已观察 shader-on 正反向 promotion / 资源重载；r5.5.1 有 Iris uniform 解析 RuntimeException（Iris 随后继续渲染）。完整视觉验收仍未闭合，本次未重跑。 |
 | M9 | DH chunk 模式 | 远处地形与近处接缝同向、无缺口 | [望江同存档 A/B](../cube-net-wangjiang-acceptance-20261111/README.md)已确认 native chunk 路径保留远景特征、隔离灰块/缺失问题；完整跨面视觉矩阵与长期远距稳定性仍未验收。 |
 | M10 | DH direct 路径能力门（`-Dtellus.dhCubeNetSeamLod=true` 请求） | 当前 Cube-Net 生成器必须 fail closed 到 native chunk 路径：日志 `path=chunk`，注册时 `seamAware=false featureMode=native-chunk-features`；direct 特征齐全后才可另行做 direct 视觉验收。 | 当前 direct 被禁用；既有 direct 实验不代表其特征完整。不能标记为 direct 视觉 PASS。 |
 | M11 | 逐帧零跳变（zero-hold） | 切面帧间无位置空档或可见缺失；Indigo/Sodium、正反向、步行/冲刺分别用逐帧证据判定 | **仍开放**（已有诊断与 READY packet 门控，不等同视觉 PASS；待真实客户端复验） |

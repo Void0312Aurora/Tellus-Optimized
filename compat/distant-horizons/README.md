@@ -80,7 +80,9 @@ probe sources and logs were written under the original local
 ## Forge 1.20.1 packaging fix for the 3.3.4 fork
 
 `patches/multi-release.patch` records the fix applied to the historical 3.3.4
-loader checkout (`54fb3eb`). It normalizes the final `shadeDowngradedApi` jar:
+loader checkout. The patch was recorded in
+[Tellus commit `54fb3eb`](https://github.com/Void0312Aurora/Tellus-Optimized/commit/54fb3eb05ea04704e2314b2d3fe8a569fca61b05),
+not a pinned revision of the DH loader checkout. It normalizes the final `shadeDowngradedApi` jar:
 when JVMDowngrader has flattened `META-INF/versions`, the stale `Multi-Release`
 manifest flag is removed. Real multi-release jars keep their flag and entries.
 This prevents Forge 1.20.1's SecureJarHandler from failing before mod startup.

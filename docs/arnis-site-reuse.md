@@ -117,7 +117,7 @@ painted as a new court boundary.
 | Parking | Bay/aisle proportions reused in the rotated local frame | No bundled cars or lamps; note contains `NO_CARS`; aisles retain base material |
 | Park / garden / grass / recreation | Explicit surface override or grass cover and sparse plants | No copied trees/bush models; existing Tellus vegetation owns trees. At most 128 seeded plants, with interior/protection clearance |
 | Playground | Category/surface cover | No bundled playground structures, reason `PLAYGROUND_COVER_ONLY_NO_BUNDLED_STRUCTURES` |
-| Pedestrian | Category/surface cover | No invented pedestrian routing or terrain changes |
+| Pedestrian | Category/surface cover | No invented pedestrian routing; eligible hard-surface earthwork is owned by SitePlan, not this layout |
 | Venue / education boundary | No blanket surface | `VENUE_BOUNDARY_ONLY_NO_BLANKET_PAVING` |
 | Swimming pool | **Deferred by current SitePlan UNSUPPORTED** | No excavation, water or pool rendering is claimed. `WATER` is a future semantic enum value; reason `POOL_DEFERRED_BY_PLAN_NO_EXCAVATION_OR_WATER` |
 

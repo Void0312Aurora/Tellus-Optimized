@@ -35,7 +35,10 @@ python3 -B tools/prepare_site_source.py \
 缺少的区域包。
 
 首次试用应创建独立验收世界，并准备同区域的完整道路、建筑、水体和
-地形数据。启用场地保护仍需这些来源，即使道路或建筑最终绘制关闭。
+地形数据。场地包应覆盖预计生成/预生成区块的发现窗口、完整场地足迹及
+交互邻域，而不只是测试点；已安装且启用的区域包在覆盖不足时不会自动
+回退到自然地形（见下文「源与完整邻域」）。启用场地保护仍需这些来源，
+即使道路或建筑最终绘制关闭。
 来源在进程内懒加载为不可变快照，改变 manifest、源数据或世界生成
 设置时不要将旧缓存/已生成区块当作自动迁移结果；更换包后使用新的
 运行进程与验收世界。
@@ -134,9 +137,9 @@ flowchart TD
 ### 源与完整邻域
 
 1. 共享 source 入口现有 `osmSites()` 和不可变来源版本，记录包摘要、覆盖和解析规则版本。运行时查询继续读取已准备的区域包，不在区块线程逐块请求 Overpass。
-2. 明确区分 `DISABLED`、`COVERED_EMPTY`、`AVAILABLE`、`INCOMPLETE/NOT_COVERED`。当前已提供明确 QueryStatus，`BLOCKING` 仍不会补齐缺少的本地包。
+2. 当前 QueryStatus 为 `DISABLED`、`COVERED_EMPTY`、`AVAILABLE`、`INCOMPLETE`。未安装默认包时 source 为 `DISABLED`；完整覆盖但没有场地为 `COVERED_EMPTY`。查询范围不完整或完全位于覆盖外均为 `INCOMPLETE`，即使没有返回候选场地；`BLOCKING` 也不会补齐本地包。
 3. 区块 bbox 只用来找种子场地；再沿完整足迹、过渡带、连通平台与重叠候选扩展到固定点，补齐道路/建筑保护邻域。每个请求同一组件的区块得到同一组输入。
-4. 范围缺口及超预算按完整组件处理，避免把首次访问顺序决定的前几个面写入。覆盖外自然地形策略固化在世界配置中。
+4. 场地功能与区域包均启用时，区块发现窗口为 `INCOMPLETE` 即抛出 `INCOMPLETE_COVERAGE`；跨反经线或达到极点等不支持的发现窗口抛出 `UNSUPPORTED_BOUNDS`。组件扩展的覆盖缺口和超预算也不能产生任意部分写入。当前没有逐世界的覆盖外自然地形回退设置：关闭场地功能或 source 为 `DISABLED` 时不要求场地数据覆盖（无场地叠加）；启用区域包的世界则必须提供完整查询覆盖。
 5. 当前组件缓存归属 generator，key 包含场地 source revision、mapping、face/face size、尺度、seed、规划设置和完整 feature 内容；不是 chunk seed 或 Snapshot equality。按 entries/cells 有界，并缓存已保留组件的 chunk region。完整组件准备/发布是受控的，写入前检查 generator 的场地 runtime 实例一致性；尚未实现涵盖 DEM、预加载、水体、道路/建筑各来源统一热更新的 epoch 协议，不能宣称所有源变化都会自动使旧规划失效。
 
 现有源具有任意 bbox 查询能力，但当前安装包仅覆盖已准备的区域。后续扩大范围应继续下载完整区域或接入分块源，并重组完整原始足迹；少量 OSM ID 表不替代数据源。

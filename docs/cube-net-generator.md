@@ -116,7 +116,7 @@ Codec 默认值取决于启动时的 JVM 属性，不应把表中 Python 工具�
 | `--lake-freezing` / `--no-lake-freezing` | `lake_freezing` | `true` | Tellus inland lakes may freeze/thaw; shared geodetic toggle is honored by mixins. |
 | `--lava-pools` / `--no-lava-pools` | `lava_pools` | `false` | Retain vanilla lava-pool placed features in Cube-Net biome generation. |
 | `--geodes` / `--no-geodes` | `geodes` | `false` | Retain vanilla geode placed features in Cube-Net biome generation. |
-| `--enable-water` / `--no-enable-water` | `enable_water` | `true` | Classify and write sampled water columns; disabling leaves terrain dry. |
+| `--enable-water` / `--no-enable-water` | `enable_water` | `true` | 控制基础采样水柱的材质化；不关闭水体分类或所有后续流动水写入（如河流/瀑布），因此不保证地图完全无水。 |
 | `--teleport-progress` / `--no-teleport-progress` | `teleport_progress` | `true` | GeoTP progress bar preference for this world. |
 | `--height-offset N` | `height_offset` | `64` | 移动有效海平面与地形基线，见下方公式 |
 | `--spawn-latitude N` | `spawn_latitude` | `27.9881` | 初始出生纬度（有限值，-90..90） |
