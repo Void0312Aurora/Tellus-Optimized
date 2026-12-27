@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 
 ATTRIBUTION_URL = "https://download.mapterhorn.com/attribution.json"
 DOWNLOAD_URLS_URL = "https://download.mapterhorn.com/download_urls.json"
-DEFAULT_OUTPUT = Path("src/main/resources/tellus/elevation/mapterhorn_source_resolutions.json")
+DEFAULT_OUTPUT = Path("mc1201/src/main/resources/tellus/elevation/mapterhorn_source_resolutions.json")
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 
 

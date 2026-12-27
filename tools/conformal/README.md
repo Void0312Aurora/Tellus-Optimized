@@ -8,7 +8,7 @@ at commit `02295ffb6decf764b7bf2ce518c412975ae68565`.
 The upstream copyright is 2015–2026 Commonwealth Scientific Industrial Research
 Organisation; the adaptation and these research tools are GPL-3.0-or-later.
 See [COPYING](COPYING). This directory remains the standalone research harness.
-A separate runtime adaptation now lives under `src/main` and is selected by
+A separate runtime adaptation now lives under `mc1201/src/main` and is selected by
 the Fabric spherical prototype. Its GPL component and the repository's LGPL
 metadata must be reconciled before distributing a build that contains it; see
 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).

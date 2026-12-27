@@ -14,6 +14,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -40,7 +41,7 @@ CHECKS: tuple[Check, ...] = (
     ),
     Check(
         "A3",
-        "src/main/java/com/yucareux/tellus/integration/distant_horizons/DistantHorizonsIntegration.java",
+        "mc1201/src/main/java/com/yucareux/tellus/integration/distant_horizons/DistantHorizonsIntegration.java",
         r'tellus\.dhCubeNetSeamLod',
         "DH direct seam LOD is opt-in through a system property",
     ),
@@ -105,8 +106,8 @@ TEST_FILES = (
     "mc1201/src/test/java/com/yucareux/tellus/worldgen/CubeNetChunkGeneratorTest.java",
     "mc1201/src/test/java/com/yucareux/tellus/worldgen/CubeNetTransitionPayloadTest.java",
     "mc1201/src/test/java/com/yucareux/tellus/worldgen/CubeNetSeamApproachTest.java",
-    "src/test/java/com/yucareux/tellus/worldgen/CubeNetBoundaryContractTest.java",
-    "src/test/java/com/yucareux/tellus/worldgen/CubeNetCrossFaceConsistencyTest.java",
+    "mc1201/src/test/java/com/yucareux/tellus/worldgen/CubeNetBoundaryContractTest.java",
+    "mc1201/src/test/java/com/yucareux/tellus/worldgen/CubeNetCrossFaceConsistencyTest.java",
 )
 
 
@@ -129,7 +130,7 @@ def check_tests() -> tuple[bool, str]:
 
 def run_gradle() -> tuple[bool, str]:
     command = [
-        str(ROOT / "gradlew.bat"),
+        str(ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew")),
         ":mc1201:test",
         "--tests",
         "com.yucareux.tellus.worldgen.CubeNet*",

@@ -53,7 +53,7 @@ def parse_args() -> argparse.Namespace:
                         help="Record chart assignment and truncation-order metadata for benchmark chunks.")
     parser.add_argument("--jvm-property", action="append", default=[], metavar="KEY=VALUE",
                         help="Additional JVM system property; may be repeated.")
-    parser.add_argument("--module", default="mc1201", help="Gradle module (default: mc1201).")
+    parser.add_argument("--module", default="mc1201", help="Gradle module (current checkout: mc1201; default: mc1201).")
     parser.add_argument("--project-root", type=Path, default=project_root)
     parser.add_argument("--run-dir", type=Path, help="Isolated run directory (mc1201 only).")
     parser.add_argument("--dimension", default="minecraft:overworld", help="Dimension containing the benchmark generator.")

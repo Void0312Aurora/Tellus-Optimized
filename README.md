@@ -1,6 +1,6 @@
 # Tellus
 
-Tellus is a multiloader mod for Fabric, Forge, and NeoForge that recreates real-world terrain in Minecraft by generating Earth-scale landscapes from geographic data. It focuses on realistic elevation, biome placement, and climate-driven time and weather, aiming to make the world feel like a playable map of our planet.
+Tellus recreates real-world terrain in Minecraft by generating Earth-scale landscapes from geographic data. This fork focuses on Minecraft 1.20.1 with Fabric, with realistic elevation, biome placement, and climate-driven time and weather that make the world feel like a playable map of our planet.
 
 ![Tellus header image](images/Header%20image.png)
 
@@ -30,25 +30,22 @@ For each footprint, CNBH uses the intersection-area-weighted median of finite po
 
 Selected features expose `heightSource` as `CNBH` or `BHDSI_fallback`; CNBH features retain `heightCoverage`. `TellusOsmBuildingSource.buildingHeightSourceStatistics()` reports actual footprint resolution counts, not manifest entry counts. The old `height-overrides.json` eight-building demonstration and `tools/build_height_override_index.py` are **not the active generation data source**; they are retained only as historical regression artifacts. Source caches are not rewritten by sampling. Existing generated world blocks still require regeneration to adopt changed heights.
 
-Server support note: Tellus must be installed on the server, but is not required on clients. Official server support is not available yet; for now you should create the world in singleplayer first, then move that world to the server (with Tellus installed) so new chunks generate with Tellus.
+Server support note: Tellus must be installed on the server, but is not required on clients. Official server support is not available yet; for now you should create the world in singleplayer first, then move that world to the server (with Tellus installed) so new chunks generate with Tellus. Cube-Net’s enhanced client-side staging and seam rendering require Tellus on the client.
 
 *Note: generative AI was used during the creation of this mod.*
 
-## Supported Minecraft versions
+## Supported target and development
 
-| Minecraft Java Edition | Loaders | Java runtime |
-| --- | --- | --- |
-| 1.20.1 | Fabric, Forge | 17 |
-| 1.21.1 | Fabric, NeoForge | 21 |
-| 1.21.11 | Fabric, NeoForge | 21 |
-| 26.2 | Fabric, NeoForge | 25 |
-| 26.3 | Fabric, NeoForge beta | 25 |
+This branch builds **Minecraft Java Edition 1.20.1 with Fabric** (`mc1201`, Java 17 game/runtime toolchain). The upstream multi-loader and later-version builds are not supported by this checkout; their original results remain historical records.
 
-For 26.3, use Fabric Loader 0.19.5 or later with Fabric API 0.160.5+26.3 or later, or NeoForge 26.3.0.3-beta or later for Minecraft 26.3. Distant Horizons 3.3.1 is supported, including the Tellus fork for extended-height worlds and managed terrain downloads.
+From the repository root:
 
-On 26.3, the Dappled Forest mixes through the forest of cool continental climates (Köppen Dfb, Dwb, and Dsb) in clumps of a few trees, about 60% of it, so autumn and green crowns blend like a real mixed forest. This covers New England, the Great Lakes, the Canadian aspen parkland, and the forest-steppe from Poland to Siberia. Forests that Tellus maps as taiga or conifer forest keep their taiga. Custom Trees grows red, orange, and yellow poplars there, Random Biomes can select the biome, and Abandoned Camps can place its Dappled Forest camp. Newly generated chunks use this mix, so biome edges may be visible at old chunk borders in existing 26.3 worlds.
+```sh
+./gradlew :mc1201:build
+./gradlew :mc1201:check
+```
 
-Build all targets with `./gradlew build`, or only the new targets with `./gradlew -PtellusTargets=mc263,mc263-neoforge build`. See [26.3 compatibility notes](docs/minecraft-26.3.md) for the shared-source layout, validation, and possible follow-up features.
+`./gradlew build` also builds the single active module. Source sets are the standard `mc1201/src/main`, `mc1201/src/client` and `mc1201/src/test`; Fabric's separate client sources remain distinct from server-safe code. See [Cube-Net generator](docs/cube-net-generator.md), [Tellus GPS](addons/tellus-gps/README.md), [research](docs/research/) and the [historical validation](docs/validation/) for geometry, tooling and retained historical results.
 
 ## Features
 
@@ -95,7 +92,7 @@ Tellus integrates with Distant Horizons (DH) 3.3 or later using API 7.1. When DH
 
 Because Tellus worlds are Earth-scale, DH is strongly recommended and is almost essential for comfortable exploration and long-distance views.
 
-The `3.3.1-tellus.1` fork preserves extended-height LODs and Iris compatibility, adds download-aware generation scheduling, and includes DH's 3.3 rendering improvements and 3.3.1 NeoForge translation fix. Use the matching updated Tellus jar with it. See [compatibility and build notes](docs/distant-horizons-3.3.1.md).
+The `3.3.1-tellus.1` fork preserves extended-height LODs and Iris compatibility, adds download-aware generation scheduling, and includes DH's 3.3 rendering improvements. Use the matching Fabric 1.20.1 DH jar with Tellus. See [compatibility and build notes](docs/distant-horizons-3.3.1.md).
 
 ## Commands
 
@@ -146,7 +143,6 @@ Worlds created with earlier 0.8.1 builds keep their already-generated chunks unc
 ### Structure Settings
 This section lets you toggle vanilla structures and world features on or off, such as villages, temples, monuments, ruins, and underground features like Deep Dark and amethyst geodes. Some structures (notably Deep Dark and certain ocean structures) may not generate properly yet and are still work in progress. Explorer maps from chests and cartographers are left out, because finding their targets would load real-world terrain for tens of kilometres on the server thread and freeze the game; shipwreck and ocean ruin treasure maps are unchanged.
 
-- **Add Abandoned Camps** (26.3 only, off by default): Generates the 26.3 abandoned camps in their vanilla biomes. Tellus terrain is not reshaped around structures, so a camp is only kept where every piece sits on dry ground within one block of its floor, away from mapped roads, buildings, and landmarks. Tellus trees are kept off the camp so its chests, barrels, and beds stay intact.
 
 ### Real-Time Settings
 - **Real-Time Time**: Syncs the in-game day/night cycle to real-world time based on your in-game location, so sunrise and sunset match that location's local clock.

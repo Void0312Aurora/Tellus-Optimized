@@ -15,15 +15,10 @@ plugins {
 
 rootProject.name = 'Tellus'
 
-def availableTellusTargets = [
-	'mc1201',
-]
-def requestedTellusTargets = providers.gradleProperty('tellusTargets').orNull
-def selectedTellusTargets = requestedTellusTargets == null
-	? availableTellusTargets
-	: requestedTellusTargets.split(',').collect { it.trim() }.findAll { !it.isEmpty() }
-def unknownTellusTargets = selectedTellusTargets - availableTellusTargets
-if (!unknownTellusTargets.isEmpty()) {
-	throw new GradleException("Unknown Tellus target(s): ${unknownTellusTargets.join(', ')}")
+// Existing tools may still pass -PtellusTargets=mc1201. Reject an unsupported
+// target explicitly rather than silently building a different Minecraft version.
+def requestedTarget = providers.gradleProperty('tellusTargets').orNull
+if (requestedTarget != null && requestedTarget.trim() != 'mc1201') {
+	throw new GradleException("This workspace supports only the mc1201 target: ${requestedTarget}")
 }
-selectedTellusTargets.each { include(it) }
+include('mc1201')

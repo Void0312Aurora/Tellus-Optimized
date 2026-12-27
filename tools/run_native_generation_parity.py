@@ -16,6 +16,7 @@ import run_native_persistence_roundtrip as native
 
 
 def code_manifest(root: Path) -> dict:
+    # Baseline checkouts may still have the historical shared-source layout.
     return {str(path.relative_to(root)).replace('\\', '/'): native.sha256(path)
             for base in ('src', 'shared', 'mc1201/src', 'mc1211/src')
             for path in sorted((root / base).rglob('*.java')) if path.is_file()}
@@ -84,7 +85,11 @@ def main(argv=None) -> int:
                 pack.mkdir()
                 native.write_json(pack / 'pack.mcmeta', {'pack': {'pack_format': 15 if args.module == 'mc1201' else 48, 'description': 'Native runtime family lifecycle fixture; no new generated terrain'}})
                 definitions = pack / 'data/tellus/dimension'; definitions.mkdir(parents=True)
-                preset = json.loads((project / 'src/main/resources/data/tellus/worldgen/world_preset/earth.json').read_text(encoding='utf-8'))
+                preset_path = project / args.module / 'src/main/resources/data/tellus/worldgen/world_preset/earth.json'
+                if not preset_path.is_file():
+                    # Explicit historical candidate checkout, before source consolidation.
+                    preset_path = project / 'src/main/resources/data/tellus/worldgen/world_preset/earth.json'
+                preset = json.loads(preset_path.read_text(encoding='utf-8'))
                 native.write_json(definitions / 'native_runtime_earth.json', preset['dimensions']['minecraft:overworld'])
                 native.write_json(definitions / 'native_runtime_sphere.json', {'type': 'tellus:earth_surface', 'generator': {
                     'type': 'tellus:sphere_face', 'geometry_version': 2, 'mapping': 'rancic-ccam30-double-v1',

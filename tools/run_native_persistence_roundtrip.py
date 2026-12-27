@@ -417,7 +417,8 @@ def parse_args(argv=None):
     parser.add_argument("--cache-template", type=Path, required=True)
     parser.add_argument("--run-dir", type=Path, required=True, help="Fresh disposable root; never reused or deleted")
     parser.add_argument("--project-root", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--module", choices=tuple(VERSIONS), required=True)
+    parser.add_argument("--module", choices=tuple(VERSIONS), required=True,
+                        help="Active checkout: mc1201; mc1211 is for explicitly supplied historical checkouts only.")
     parser.add_argument("--dimension", default="tellus:earth_cube_net")
     parser.add_argument("--chunk-x", type=int, required=True)
     parser.add_argument("--chunk-z", type=int, required=True)
