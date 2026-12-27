@@ -98,7 +98,7 @@ class CubeNetInlandFlowPipelineTest {
             for(int z=0;z<16;z++)for(int x=0;x<16;x++){
                var c=coordinate(gen,pos,x,z);var r=CubeNetNativeBaseProviderPipelineTest.request(g,c,SamplingResolution.exact(1));
                var result=SphereFaceNativeProviderPipelineTest.write(pipeline,semantic,WriteContext.canonical(c,g,"genuine-flow"),g,c,r);assertEquals(WriteStatus.WRITTEN,result.status());
-               if(result.transientPostProcessing())assertEquals(StorageTransactionStatus.NO_COMMIT_FALLBACK,new StorageTransactionBoundary().prepare(WriteContext.canonical(c,g,"no-flat-save"),result,StorageCommitPolicy.canonicalDefault(),"r54").status());columns++;
+               columns++;
             }
             gen.fillFromNoise(Runnable::run,null,null,null,nativeChunk).join();equalMarkers(nativeChunk,semantic);
             for(int z=0;z<16;z++)for(int x=0;x<16;x++)for(int y=MIN;y<MIN+HEIGHT;y++){

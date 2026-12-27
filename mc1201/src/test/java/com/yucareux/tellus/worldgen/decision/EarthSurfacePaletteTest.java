@@ -33,68 +33,17 @@ class EarthSurfacePaletteTest {
         assertTrue(palette.flags().badlands());
         assertTrue(palette.flags().builtUp());
         assertTrue(palette.flags().randomBiomes());
-        assertEquals(palette, EarthSurfacePaletteAdapter.fromSurfaceDecision(
-            EarthSurfacePaletteAdapter.toSurfaceDecision(palette),
-            palette.underwaterTop(), palette.strata(), palette.flags()));
     }
 
     @Test
-    void surfaceDecisionProjectionRetainsCommonFieldsAndCompatibilityConstructor() {
-        SurfaceDecision decision = new SurfaceDecision(
-            SemanticMaterial.SAND, SemanticMaterial.SANDSTONE, 5, SurfaceForm.RIDGE);
-        EarthSurfacePalette palette = EarthSurfacePaletteAdapter.fromSurfaceDecision(
-            decision, SemanticMaterial.RED_SAND, false,
-            new EarthSurfacePalette.Flags(false, true, false, false, true));
-
-        assertEquals(6, palette.depth());
-        assertEquals(decision, EarthSurfacePaletteAdapter.toSurfaceDecision(palette));
-        assertEquals(SemanticMaterial.RED_SAND, palette.underwaterTop());
-        assertFalse(palette.strata());
-        assertTrue(palette.flags().shore());
-        assertTrue(palette.flags().randomBiomes());
-
-        assertEquals(SurfaceForm.NONE,
-            new SurfaceDecision(SemanticMaterial.STONE, SemanticMaterial.STONE, 3).form());
-        assertEquals(SurfaceDecision.defaultStone(),
-            EarthSurfacePaletteAdapter.toSurfaceDecision(
-                new EarthSurfacePalette(SemanticMaterial.STONE, SemanticMaterial.STONE,
-                    SemanticMaterial.STONE, 4, SurfaceForm.NONE, false,
-                    EarthSurfacePalette.Flags.none())));
-    }
-
-    @Test
-    void earthTopOnlyPaletteProjectsToZeroFillers() {
+    void topOnlyPaletteAndSurfaceDefaultConstructorRemainValid() {
         EarthSurfacePalette palette = new EarthSurfacePalette(
             SemanticMaterial.GRASS, SemanticMaterial.MUD, SemanticMaterial.DIRT,
             1, SurfaceForm.RIDGE, true, EarthSurfacePalette.Flags.none());
-
-        assertEquals(new SurfaceDecision(
-            SemanticMaterial.GRASS, SemanticMaterial.DIRT, 0, SurfaceForm.RIDGE),
-            EarthSurfacePaletteAdapter.toSurfaceDecision(palette));
-    }
-
-    @Test
-    void zeroFillersExpandToEarthTopOnlyPalette() {
-        SurfaceDecision decision = new SurfaceDecision(
-            SemanticMaterial.GRASS, SemanticMaterial.DIRT, 0, SurfaceForm.RIDGE);
-        EarthSurfacePalette.Flags flags = new EarthSurfacePalette.Flags(true, false, true, false, true);
-
-        EarthSurfacePalette palette = EarthSurfacePaletteAdapter.fromSurfaceDecision(
-            decision, SemanticMaterial.MUD, true, flags);
-
-        assertEquals(new EarthSurfacePalette(
-            SemanticMaterial.GRASS, SemanticMaterial.MUD, SemanticMaterial.DIRT,
-            1, SurfaceForm.RIDGE, true, flags), palette);
-        assertEquals(decision, EarthSurfacePaletteAdapter.toSurfaceDecision(palette));
-    }
-
-    @Test
-    void semanticDepthOverflowFailsExplicitly() {
-        SurfaceDecision decision = new SurfaceDecision(
-            SemanticMaterial.STONE, SemanticMaterial.STONE, Integer.MAX_VALUE, SurfaceForm.NONE);
-
-        assertThrows(ArithmeticException.class, () -> EarthSurfacePaletteAdapter.fromSurfaceDecision(
-            decision, SemanticMaterial.STONE, false, EarthSurfacePalette.Flags.none()));
+        assertEquals(1, palette.depth());
+        assertEquals(SurfaceForm.RIDGE, palette.form());
+        assertEquals(SurfaceForm.NONE,
+            new SurfaceDecision(SemanticMaterial.STONE, SemanticMaterial.STONE, 3).form());
     }
 
     @Test
@@ -112,14 +61,11 @@ class EarthSurfacePaletteTest {
         assertThrows(IllegalArgumentException.class, () -> new EarthSurfacePalette(
             SemanticMaterial.STONE, SemanticMaterial.STONE, SemanticMaterial.STONE,
             0, SurfaceForm.NONE, false, flags));
-        assertThrows(IllegalArgumentException.class, () -> EarthSurfacePaletteAdapter.fromSurfaceDecision(
-            SurfaceDecision.unknown(), SemanticMaterial.STONE, false, flags));
     }
 
     @Test
     void contractIsMinecraftFree() {
-        for (Class<?> type : new Class<?>[]{EarthSurfacePalette.class, EarthSurfacePalette.Flags.class,
-            EarthSurfacePaletteAdapter.class}) {
+        for (Class<?> type : new Class<?>[]{EarthSurfacePalette.class, EarthSurfacePalette.Flags.class}) {
             assertFalse(type.getName().startsWith("net.minecraft."));
             for (Field field : type.getDeclaredFields()) {
                 assertFalse(field.getType().getName().startsWith("net.minecraft."), field.getName());

@@ -268,7 +268,6 @@ class TellusNativeChunkBatchTest {
       var result=new WriteResult<BlockState>(WriteStatus.WRITTEN,List.of(Blocks.STONE.defaultBlockState()),List.of());
       assertThrows(IllegalArgumentException.class,()->new TellusNativeChunkBatch.Result(WriteStatus.NO_WRITE_INVALID,List.of(result),List.of()));
       assertThrows(IllegalArgumentException.class,()->new TellusNativeChunkBatch.Result(WriteStatus.WRITTEN,List.of(),List.of()));
-      assertTrue(Arrays.stream(StorageTransactionBoundary.class.getMethods()).noneMatch(method->Arrays.asList(method.getParameterTypes()).contains(TellusNativeChunkBatch.Result.class)),"no flat-storage overload pretending the batch has one canonical key");
    }
 
    static void await(CountDownLatch latch){try{if(!latch.await(5,TimeUnit.SECONDS))throw new AssertionError("bounded latch wait expired");}

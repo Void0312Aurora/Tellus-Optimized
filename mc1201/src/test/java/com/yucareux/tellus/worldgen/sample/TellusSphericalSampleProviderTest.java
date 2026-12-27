@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.yucareux.tellus.worldgen.TellusWorldgenSourcesProviderFactory;
 import com.yucareux.tellus.worldgen.global.CubeNetLayout;
 import com.yucareux.tellus.worldgen.global.EarthCompatibilityPoint;
 import com.yucareux.tellus.worldgen.global.EarthOwnerView;
@@ -30,8 +29,8 @@ class TellusSphericalSampleProviderTest {
             calls.incrementAndGet();
             return complete(request, "injected-spherical");
         });
-        TellusSampleProvider cubeProvider = TellusSampleProviderFactory.forCubeNet(delegate);
-        TellusSampleProvider sphereProvider = TellusWorldgenSourcesProviderFactory.forSphereFace(delegate);
+        TellusSampleProvider cubeProvider = TellusSphericalSampleProvider.forCubeNet(delegate);
+        TellusSampleProvider sphereProvider = TellusSphericalSampleProvider.forSphereFace(delegate);
         TellusSampleRequest cubeRequest = request(cube(), SamplingPurpose.BIOME, 11L);
         TellusSampleRequest sphereRequest = request(spherical(0, 32, 32), SamplingPurpose.SURFACE, 12L);
 
@@ -54,8 +53,8 @@ class TellusSphericalSampleProviderTest {
             calls.incrementAndGet();
             return complete(request, "should-not-run");
         });
-        TellusSampleProvider cubeProvider = TellusSampleProviderFactory.forCubeNet(delegate);
-        TellusSampleProvider sphereProvider = TellusSampleProviderFactory.forSphereFace(delegate);
+        TellusSampleProvider cubeProvider = TellusSphericalSampleProvider.forCubeNet(delegate);
+        TellusSampleProvider sphereProvider = TellusSphericalSampleProvider.forSphereFace(delegate);
         TellusSampleRequest earthRequest = request(earth(), SamplingPurpose.BIOME, 13L);
         TellusSampleRequest cubeRequest = request(cube(), SamplingPurpose.BIOME, 14L);
 
@@ -78,7 +77,7 @@ class TellusSphericalSampleProviderTest {
                 ? TellusSample.queued(request, "injected", "r1", "queued fixture")
                 : TellusSample.unknown(request, "unknown fixture");
         });
-        TellusSampleProvider sphereProvider = TellusSampleProviderFactory.forSphereFace(delegate);
+        TellusSampleProvider sphereProvider = TellusSphericalSampleProvider.forSphereFace(delegate);
         TellusSampleRequest exact = request(spherical(0, 32, 32), SamplingPurpose.BIOME, 15L);
         TellusSampleRequest nonBlocking = request(
             spherical(0, 32, 32), SamplingPurpose.BIOME_LOCATE, 16L, SamplingResolution.nonBlocking(SCALE));
@@ -102,7 +101,7 @@ class TellusSphericalSampleProviderTest {
             return new SphereChunkSampler.SurfaceData(
                 12.5, 30, 18.0, SphereChunkSampler.SurfaceData.WaterKind.OCEAN);
         });
-        TellusSampleProvider provider = TellusSampleProviderFactory.forSphereFace(sampler);
+        TellusSampleProvider provider = TellusSphericalSampleProvider.forSphereFace(sampler);
         TellusSampleRequest request = request(spherical(0, 32, 32), SamplingPurpose.SURFACE, 18L);
 
         TellusSample first = provider.sample(request);
@@ -127,7 +126,7 @@ class TellusSphericalSampleProviderTest {
             calls.incrementAndGet();
             return new SphereChunkSampler.SurfaceData(8.0, 30);
         });
-        TellusSampleProvider provider = TellusWorldgenSourcesProviderFactory.forCubeNet(sampler);
+        TellusSampleProvider provider = TellusSphericalSampleProvider.forCubeNet(sampler);
         TellusSampleRequest request = request(
             cube(), SamplingPurpose.BIOME_LOCATE, 19L, SamplingResolution.nonBlocking(SCALE));
 
@@ -142,7 +141,7 @@ class TellusSphericalSampleProviderTest {
     void delegateRequestIdentityIsChecked() {
         TellusSampleProvider delegate = provider(request -> TellusSample.unknown(
             request(spherical(0, 33, 32), SamplingPurpose.BIOME, 99L), "wrong request"));
-        TellusSampleProvider sphereProvider = TellusSampleProviderFactory.forSphereFace(delegate);
+        TellusSampleProvider sphereProvider = TellusSphericalSampleProvider.forSphereFace(delegate);
         TellusSampleRequest request = request(spherical(0, 32, 32), SamplingPurpose.BIOME, 17L);
 
         assertThrows(IllegalArgumentException.class, () -> sphereProvider.sample(request));

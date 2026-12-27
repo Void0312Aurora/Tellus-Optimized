@@ -2,13 +2,13 @@ import groovy.json.JsonSlurper
 import org.gradle.api.tasks.testing.Test
 
 // Replay the retained travel cohort without Windows cmd.exe's long-argument limit.
-// The archived commands/init scripts remain immutable historical evidence; this
-// entry resolves their selected-tests.json against this checkout instead of TEMP.
+// The original dual-version evidence remains at commit 5abcc47.
+// Replay the active 1.20.1 selection with repository-relative paths.
 allprojects {
     afterEvaluate {
-        if (project.name in ['mc1201', 'mc1211']) {
+        if (project.name == 'mc1201') {
             def selection = rootProject.file(
-                "docs/validation/cube-net-travel-parity-20261110/final/${project.name}/selected-tests.json")
+                "tools/fixtures/cube-net-travel/selected-tests.json")
             if (!selection.isFile()) {
                 throw new GradleException("Retained travel test selection missing: ${selection}")
             }
