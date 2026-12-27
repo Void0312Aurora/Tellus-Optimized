@@ -1,9 +1,9 @@
 # Geodetic data path
 
-The spherical world kernel owns the Minecraft geometry. A surface sample is a
-`SphereWorldModel.GeoPoint` with latitude, longitude, and elevation; it is not
-converted to a projected Minecraft block coordinate before external data is
-looked up.
+The spherical world kernel owns the spherical Minecraft geometry. Direct
+geodetic data queries accept a `SphereWorldModel.GeoPoint` with latitude,
+longitude, and elevation; they do not require conversion to a projected
+Minecraft block coordinate.
 
 `TellusElevationSource` now exposes geodetic overloads for terrain and resolved
 terrain sampling. They select a source zoom from the physical metres-per-block
@@ -24,8 +24,10 @@ the equator; it does not use the legacy `EarthProjection` block conversion.
 `TellusOsmBuildingSource`, `TellusOsmRoadSource`, and `TellusOsmWaterSource`
 accept `GeodeticBounds`. Date-line-crossing bounds split into two source-query
 windows; returned geometry and metadata stay in their original geodetic form.
-The readers reuse their existing tile caches and query modes. The road entry
-point currently returns centerlines, not the separate road-area overlay.
+The readers reuse their existing tile caches and query modes. Road centerlines
+and road-area overlays have separate geodetic queries in
+`TellusOsmRoadSource` (`roadsForGeoAreaWithStatus` and
+`roadAreasForGeoAreaWithStatus`).
 
 `SphereChunkSampler` joins the geometry and readers. One terrain request samples
 the 256 block centers of one addressed chunk through its chart's truncated map.
@@ -33,14 +35,18 @@ Vector queries use a conservative spherical cap around that chunk. The shared
 source factory is `TellusWorldgenSources.sphericalSampler(model)`; no world-wide
 pre-generation is required.
 
-The previous block-coordinate overloads remain the compatibility path for the
-current generator. They still use `EarthProjection`, so this change does not
-silently switch existing worlds to spherical coordinates. The spherical
-Fabric 1.20.1 face prototype now calls the sampler through
-`SphereFaceChunkGenerator` and `SphereTerrainMaterializer`. This entry point
-fills Minecraft terrain blocks and heightmaps. Buildings and roads remain
-geodetic feature queries, and chunk loading, player movement, collision, and
-rendering across faces still require engine integration.
+The block-coordinate overloads remain the compatibility path for the
+`tellus:earth` generator. They still use `EarthProjection`, so existing worlds
+are not silently switched to spherical coordinates. The Fabric 1.20.1
+[Sphere-Face prototype](sphere-face-generator.md) calls the sampler through
+`SphereFaceChunkGenerator` and materializes terrain blocks and heightmaps.
+It remains terrain-only, with bounded six-dimension player routing rather
+than seamless spherical physics/rendering. The separate
+[Cube-Net generator](cube-net-generator.md) uses the shared spherical sources
+with its own hydrology, feature, canonical-owner and apron paths. Its
+`CubeNetInlandWaterResolver` deliberately adapts geographic points to the
+existing Earth-grid water solver; that compatibility adapter does not change
+spherical coordinate ownership.
 
 `TellusLandMaskSource` also accepts geodetic points. Sea-level water requires
 known ocean membership rather than inferring it from cover class 80 or a
@@ -62,14 +68,15 @@ global content.
 
 ## Validation
 
-The Fabric 1.20.1 target compiles against the real Minecraft APIs. Selecting
-that target avoids configuring the unrelated Forge plugin:
+The sole current Fabric 1.20.1 target can be verified with the real Minecraft
+APIs:
 
 ```sh
-./gradlew -PtellusTargets=mc1201 :mc1201:check --offline --no-daemon
+./gradlew :mc1201:check
 ```
 
-The terrain-prototype Fabric 1.20.1 build completed with 619 passing tests and
+The following counts are from the earlier terrain-prototype experiment, not
+a result from the current checkout. Its Fabric 1.20.1 build completed with 619 passing tests and
 two skips in the default test JVM, plus five passing tests and one skip in the
 parallel-fill JVM: 624 passed, three skipped, 627 total, and zero failures.
 Two skips select the opposite executor configuration; the third is the opt-in
@@ -83,4 +90,5 @@ Raster and vector fixtures are synthetic cached data, and the chunk field is
 analytic. These tests verify coordinate/data behavior, not real scenery quality
 or gameplay. The face generator adds tests against real Minecraft `ProtoChunk`
 blocks and a separate real DEM server smoke test. Other Minecraft targets,
-cross-face movement, and global curvature rendering have not been validated.
+cross-face movement, and global curvature rendering were outside that
+data-path experiment. See the generator guides for their separate runtime evidence.

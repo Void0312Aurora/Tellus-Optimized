@@ -12,7 +12,7 @@ Internet & data note: Tellus requires an active internet connection and will not
 
 ### Building heights: native CNBH raster sampling, BHDSI fallback
 
-The shared building source samples **every queried building footprint by geographic position**. It does not require a list of building IDs. Install a native-raster data pack at `tellus/data/building-heights/rasters/manifest.json` inside the game directory, or select one with `-Dtellus.buildings.heightRasterManifest=/absolute/path/to/rasters/manifest.json`. The planar generator, Cube-Net generator, terrain preview and Distant Horizons consume the same height-resolved features.
+With a native raster pack configured, the shared building source samples **every queried building footprint by geographic position**. It does not require a list of building IDs. Install a pack at `tellus/data/building-heights/rasters/manifest.json` inside the game directory, or select one with `-Dtellus.buildings.heightRasterManifest=/absolute/path/to/rasters/manifest.json`. The planar generator, Cube-Net generator, terrain preview and supported Distant Horizons generation paths consume the same height-resolved features.
 
 Prepare a pack from any number of original local source GeoTIFFs:
 
@@ -28,7 +28,7 @@ The converter preserves the original projection, grid and pixel values, splittin
 
 For each footprint, CNBH uses the intersection-area-weighted median of finite positive native pixels. Any positive aggregate is retained even with partial coverage; it is never blended with BHDSI. Only when the entire CNBH footprint is empty does the sampler query BHDSI at that footprint, using the intersection-area-weighted mode of its floor-derived labels. If both sources are empty, the existing Overture height is preserved. Holes, concave outlines, cross-block footprints and adjacent source tiles are handled geometrically. Declared blocks that are missing, corrupt, or have a wrong hash raise an error rather than silently becoming CNBH-empty. The raster block and geometry-result caches are bounded and thread-safe.
 
-Selected features expose `heightSource` as `CNBH` or `BHDSI_fallback`; CNBH features retain `heightCoverage`. `TellusOsmBuildingSource.buildingHeightSourceStatistics()` reports actual footprint resolution counts, not manifest entry counts. The old `height-overrides.json` eight-building demonstration and `tools/build_height_override_index.py` are **not the active generation data source**; they are retained only as historical regression artifacts. Source caches are not rewritten by sampling. Existing generated world blocks still require regeneration to adopt changed heights.
+Selected features expose `heightSource` as `CNBH` or `BHDSI_fallback`; CNBH features retain `heightCoverage`. `TellusOsmBuildingSource.buildingHeightSourceStatistics()` reports actual footprint resolution counts, not manifest entry counts. The old local `height-overrides.json` eight-building demonstration is **not the active generation data source**. Its legacy `tools/build_height_override_index.py` and override tests remain for historical regression; the demonstration data itself is not included in the checkout. Source caches are not rewritten by sampling. Existing generated world blocks still require regeneration to adopt changed heights.
 
 Server support note: Tellus must be installed on the server, but is not required on clients. Official server support is not available yet; for now you should create the world in singleplayer first, then move that world to the server (with Tellus installed) so new chunks generate with Tellus. Cube-Net’s enhanced client-side staging and seam rendering require Tellus on the client.
 
@@ -36,7 +36,7 @@ Server support note: Tellus must be installed on the server, but is not required
 
 ## Supported target and development
 
-This branch builds **Minecraft Java Edition 1.20.1 with Fabric** (`mc1201`, Java 17 game/runtime toolchain). The upstream multi-loader and later-version builds are not supported by this checkout; their original results remain historical records.
+This branch builds **Minecraft Java Edition 1.20.1 with Fabric** (`mc1201`). Use JDK 25 to launch Gradle, as in CI; the Minecraft runtime and the compiled mod use Java 17 (Gradle can provision the Java 17 toolchain). The upstream multi-loader and later-version builds are not supported by this checkout; their original results remain historical records.
 
 From the repository root:
 
@@ -45,7 +45,15 @@ From the repository root:
 ./gradlew :mc1201:check
 ```
 
-`./gradlew build` also builds the single active module. Source sets are the standard `mc1201/src/main`, `mc1201/src/client` and `mc1201/src/test`; Fabric's separate client sources remain distinct from server-safe code. See [Cube-Net generator](docs/cube-net-generator.md), [Tellus GPS](addons/tellus-gps/README.md), [research](docs/research/) and the [validation index](docs/validation/README.md) for geometry, tooling and retained historical results.
+`./gradlew build` also builds the single active module. Source sets are the standard `mc1201/src/main`, `mc1201/src/client` and `mc1201/src/test`; Fabric's separate client sources remain distinct from server-safe code.
+
+Start with the [documentation index](docs/README.md) for the current generator, architecture, research and validation records, or the [Cube-Net development status](docs/cube-net-integration-status.md) for completed fixes and remaining acceptance work. [Tellus GPS](addons/tellus-gps/README.md) has its own build and usage instructions.
+
+### Development builds and publication
+
+Pushes and pull requests run the full Gradle build and tests. The [Gradle build workflow](.github/workflows/gradle.yml) publishes the `dev-build` prerelease only when started manually (`workflow_dispatch`) on `main` and the build succeeds. Dispatching it on another branch only builds and tests.
+
+Before dispatching a publication, resolve the binary-distribution issue tracked in [#19](https://github.com/Void0312Aurora/Tellus-Optimized/issues/19) (see [third-party notices](THIRD_PARTY_NOTICES.md)) and ensure the repository's `distant-horizons-3.3.4-tellus.1` release contains the matching DH jars. The workflow downloads those jars before removing the previous `dev-build`; it does not build the DH fork. At mainline consolidation the required DH release was missing. An ordinary successful CI run is not publication or distribution clearance.
 
 ## Features
 
@@ -60,7 +68,7 @@ From the repository root:
 - Distant Horizons integration for long-distance terrain rendering
 - In-game map teleport UI for choosing real-world locations
 
-Houses use coordinated facades, framed windows, entrance canopies, and pitched roofs with enclosed attic space. High rises have a wider podium, aligned window bays, and upper setbacks that preserve usable floors. At 1:1 world scale, interiors use footprint-aware rooms, clear door approaches, furnished living and work areas, and continuous stairs with landings, guardrails, and floor openings. Very small multi-storey footprints use a ladder when a complete staircase cannot fit. These changes apply to newly generated chunks; existing buildings are not rebuilt automatically.
+Houses use coordinated facades, framed windows, entrance canopies, and pitched roofs with enclosed attic space. High rises have a wider podium, aligned window bays, and upper setbacks that preserve usable floors. At 1:1 world scale, suitable building interiors use footprint-aware rooms, clear door approaches, furnished living and work areas, and continuous stairs with landings, guardrails, and floor openings. Very small multi-storey footprints use a ladder when a complete staircase cannot fit. Cube-Net has additional footprint/face constraints on native interior generation (see the [generator guide](docs/cube-net-generator.md)). These changes apply to newly generated chunks; existing buildings are not rebuilt automatically.
 
 Entrances are selected on the rasterized footprint and must connect to the main interior. Doorways favor accessible street-facing walls, keep clear of neighboring buildings and enclosed courtyards, and reserve a passage through recessed or angled facades. Trim, furniture and stairs stay out of that passage. Small landings and steps connect the threshold to uneven outside ground. At 1:1 scale, all chunks of a building use the same foundation samples to keep floor heights aligned.
 
@@ -85,14 +93,15 @@ Source: https://github.com/louis-e/arnis
 
 ## Distant Horizons Integration
 
-Tellus integrates with Distant Horizons (DH) 3.3 or later using API 7.1. When DH is installed, Tellus registers a world-generation override for Tellus worlds, so distant terrain is built using Tellus data and settings instead of generic vanilla sampling.
+Tellus integrates with Distant Horizons (DH) 3.3 or later using API 7.1 or newer. With a compatible DH installed, Tellus can register a world-generation override for Earth and Cube-Net worlds, so distant terrain is built using Tellus data and settings instead of generic vanilla sampling.
 
-- **Fast mode**: Tellus provides a custom LOD generator that samples its elevation, land-cover, climate, and water data directly to build distant terrain quickly and consistently with your world settings.
-- **Detailed mode**: Tellus delegates to DH's chunk-based generator for far terrain, which is more accurate but significantly heavier on performance.
+- **Earth / Fast mode**: Tellus normally provides a custom LOD generator that samples its elevation, land-cover, climate, and water data directly to build distant terrain quickly and consistently with your world settings.
+- **Earth / Detailed mode**: Tellus normally requests native chunks for far terrain, which is more accurate but significantly heavier on performance. The actual path also depends on DH's generation mode and extended-height compatibility.
+- **Cube-Net**: Tellus uses native chunk generation for distant features. Its direct LOD path previously omitted roads, buildings and trees and produced gray regions. The feature-capability gate is now closed, so even `-Dtellus.dhCubeNetSeamLod=true` falls back to the chunk adapter; it does not enable a feature-complete fast renderer. DH's pre-existing-only mode skips the generation override. See the [Wangjiang findings](docs/validation/cube-net-wangjiang-acceptance-20261111/README.md).
 
 Because Tellus worlds are Earth-scale, DH is strongly recommended and is almost essential for comfortable exploration and long-distance views.
 
-The `3.3.1-tellus.1` fork preserves extended-height LODs and Iris compatibility, adds download-aware generation scheduling, and includes DH's 3.3 rendering improvements. Use the matching Fabric 1.20.1 DH jar with Tellus. See [compatibility and build notes](docs/distant-horizons-3.3.1.md).
+The current integration and release workflow target the `3.3.4-tellus.1` DH fork for Fabric 1.20.1. The Tellus-specific availability extension enables managed downloads; a compatible stock DH without it uses the legacy download path and cannot be assumed to support Tellus's extended height range. See the [DH build and compatibility notes](compat/distant-horizons/README.md). The [3.3.1 integration report](docs/distant-horizons-3.3.1.md) preserves earlier fork behavior and tests, not a fresh 3.3.4 compatibility result.
 
 ## Commands
 
@@ -102,12 +111,12 @@ The `3.3.1-tellus.1` fork preserves extended-height LODs and Iris compatibility,
 - `/tellus config weather enable_realtime_weather <true|false>`: Overrides the real-time weather setting on the server (requires gamemaster permissions).
 - `/tellus config teleport_progress <true|false>`: Overrides the Teleport Progress setting on the server until it restarts (requires gamemaster permissions).
 
-More commands will be added over time.
+Cube-Net and Sphere-Face dimension setup and runtime commands are documented in the [Cube-Net guide](docs/cube-net-generator.md) and [Sphere-Face guide](docs/sphere-face-generator.md).
 
 <details>
   <summary>Settings</summary>
 
-These options are available in the "Customize World Generation" screen when creating a Tellus world.
+These options describe the planar Earth "Customize World Generation" screen. The Cube-Net datapack uses its own [settings and CLI](docs/cube-net-generator.md) rather than inheriting this entire configuration screen.
 
 ![Tellus config screen](images/Config%20screen.png)
 
@@ -123,10 +132,15 @@ These options are available in the "Customize World Generation" screen when crea
 - **Teleport Progress**: On by default, also in worlds created before the setting existed. When you teleport with the GeoTP map, a chat message says the destination is being prepared and a progress bar shows at the top of the screen until you arrive. The bar is an estimate, because Tellus cannot tell in advance how much terrain data a destination needs.
 - **Water**: Uses Overture Maps `subtype=ocean` surface polygons as the sole ocean and coastline authority. Physical sea and ocean labels do not generate water. Rivers and lakes retain their own Overture feature kinds, and ocean floors use OpenWaters bathymetry with a corrective coastal safety ramp.
 
-### Ecological Settings (work in progress)
-These options are currently locked and not adjustable yet. They describe what will be configurable in a future update.
-- **Tree Density**: Will control how many trees spawn in eligible biomes.
-- **Aquatic Vegetation**: Will enable kelp and seagrass in water.
+### OpenStreetMap Features
+- **Roads / Buildings**: Enable mapped roads and building generation.
+- **Climate-Based Built-up Terrain**: Uses the Köppen-resolved biome surface for urban land-cover areas rather than the default gravel or stone.
+
+### Ecological Settings
+- **Random Biomes**: Configure the available biome choices and random biome density.
+- **Custom Trees**: Uses data-driven tree shapes and canopy heights. Disable it to use Minecraft's default trees.
+- **Huge Red Mushrooms**: Allows huge red mushrooms in new terrain.
+- **Tree Density / Aquatic Vegetation**: These two future controls remain locked in the configuration UI.
 
 ### Geological Settings
 The cave and underground generation system is still work in progress, so expect changes here.
@@ -141,17 +155,17 @@ Tellus reads the live `minecraft:overworld` noise settings, so compatible data p
 Worlds created with earlier 0.8.1 builds keep their already-generated chunks unchanged. Newly generated chunks use the corrected full-depth underground rules, so underground seams may be visible at old chunk borders.
 
 ### Structure Settings
-This section lets you toggle vanilla structures and world features on or off, such as villages, temples, monuments, ruins, and underground features like Deep Dark and amethyst geodes. Some structures (notably Deep Dark and certain ocean structures) may not generate properly yet and are still work in progress. Explorer maps from chests and cartographers are left out, because finding their targets would load real-world terrain for tens of kilometres on the server thread and freeze the game; shipwreck and ocean ruin treasure maps are unchanged.
+This section lets you toggle vanilla structures and world features on or off, such as villages, temples, monuments, ruins, and underground features like Deep Dark and amethyst geodes. Some inherited switches refer to structures not registered in stock Minecraft 1.20.1 (for example, trial chambers). A switch does not add a missing structure set or establish gameplay acceptance. Explorer maps from chests and cartographers are left out, because finding their targets would load real-world terrain for tens of kilometres on the server thread and freeze the game; shipwreck and ocean ruin treasure maps are unchanged. For Cube-Net-specific rules and evidence see [structure parity](docs/cube-net-structure-parity.md).
 
 
 ### Real-Time Settings
 - **Real-Time Time**: Syncs the in-game day/night cycle to real-world time based on your in-game location, so sunrise and sunset match that location's local clock.
 - **Real-Time Weather**: Pulls live weather conditions for your location and mirrors them in-game (rain, thunder, or snow) instead of Minecraft's default weather rolls.
-- **Historical Snow Coverage** (work in progress): Tracks recent temperature and snowfall data to decide if snow should appear and persist on the ground, creating more realistic seasonal snow coverage.
+- **Historical Snow Coverage** (work in progress): Intended to track recent temperature and snowfall data. The Earth configuration UI currently keeps this control disabled.
 - **Lake Freezing**: On by default, also in worlds created before the setting existed. Mapped lakes, ponds and reservoirs freeze from the shore inward when the real-world air temperature is at or below 0 °C and the last three days averaged at or below 0 °C. Their ice melts back to water when it is above 0 °C and the last three days averaged above 0 °C; in between, a lake keeps its ice or open water. Rivers, streams, canals and the sea never freeze. It uses the Open-Meteo temperature that Tellus reads even when Real-Time Weather is off. Turn it off and no water freezes in Tellus worlds; ice that has already formed stays until light melts it, as in vanilla.
 
 ### Compatibility Settings
-- **Distant Horizons Render Mode**: Fast uses Tellus's LOD generator to build simplified distant terrain quickly with lower cost. Detailed asks Distant Horizons to use full chunk generation for far terrain, which is more accurate but significantly slower and heavier. For most setups, keeping Fast LOD generation is recommended.
+- **Distant Horizons Render Mode**: For planar Earth worlds, Fast normally uses Tellus's direct LOD generator; Detailed requests native chunk generation at greater cost. Cube-Net instead uses the native-chunk adapter regardless of a direct request until direct feature parity is established (see [Distant Horizons integration](#distant-horizons-integration)).
 - **Coming Soon**: Additional compatibility options are work in progress and currently unavailable.
 
 ### Cache
@@ -183,7 +197,7 @@ This section lets you toggle vanilla structures and world features on or off, su
 - In-game processing: the primary COG is fetched with HTTP byte ranges and sampled directly; Overture fallback vectors use PMTiles byte ranges and a compact raster cache.
 
 ### ETH Global Canopy Height 2020
-- All supported Minecraft and loader targets use the 10 m global canopy-top-height product by Lang et al. for procedural tree dimensions when Custom Trees is enabled.
+- The active Minecraft 1.20.1 Fabric target uses the 10 m global canopy-top-height product by Lang et al. for procedural tree dimensions when Custom Trees is enabled.
 - Only official ArcGIS Living Atlas LERC tiles intersecting explored terrain are requested. Native level 13 remains in use through common full-detail scales such as 1:30; coarser overview levels are selected for larger preview/LOD requests.
 - Tree height remains one block per metre regardless of the horizontal world scale. ESA tree cover gates placement, while the ESA + Köppen + RESOLVE biome result selects the growth form and Minecraft log/leaf palette.
 - Newly generated custom trees and bushes use vanilla leaf decay: leaves stay while supported by nearby logs, including branches, and decay after that support is removed. Foliage without a valid support path is omitted during generation.

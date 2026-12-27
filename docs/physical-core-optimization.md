@@ -1,5 +1,10 @@
 # Physical-core chunk generation experiment
 
+> Historical scheduling experiment and upstream integration record
+> ([5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/physical-core-optimization.md)). The
+> commands and measurements below describe their original snapshots; for
+> current runner usage, see the [headless benchmark guide](headless-benchmark.md).
+
 ## Integration note (2026-10-26)
 
 The measurements below describe the 0.8.3 fork baseline. The upstream 0.8.4

@@ -1,5 +1,9 @@
 # Sodium native seam staging (2026-10-26)
 
+> Dated prototype implementation and validation record, not a new renderer
+> acceptance result. See the [client acceptance guide](cube-net-client-acceptance.md)
+> and [integration status](cube-net-integration-status.md) for later checks.
+
 Fabric 1.20.1 now has a native cube-net staging backend for exactly
 `Sodium 0.5.13+mc1.20.1`. Other Sodium versions retain the unsupported-renderer
 rejection path. Vanilla continues to use its existing staged `ViewArea`.
@@ -44,9 +48,9 @@ initial stream arrives before a joining client's staging cache is ready.
 
 The [compact result](validation/sodium-native-20261026/summary.json) retains counts and checks. The [historical snapshot](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261026) contains the build
 log, filtered transition logs and sign screenshots. Full disposable
-saves, raw logs, and recordings remain in
-`tools/benchmark-results/sodium-native-20261026/`; these are intentionally not
-published as repository artifacts.
+saves, raw logs, and recordings were written locally to
+`tools/benchmark-results/sodium-native-20261026/`; the ignored directory
+may not be present in this checkout.
 
 The fixture uses analytic terrain at scale 1000, Y `[0,256)`, render distance 4,
 and an apron of 7 chunks. Each destination contains 121 streamed chunks and
@@ -81,13 +85,13 @@ Observed native cases:
   This run used Fabric and Sodium without Iris/Indium. No native staging mixins
   applied; repeated preparation was separated by approximately ten seconds.
 
-Run the automated checks with:
+Build and verify the current target with:
 
 ```sh
-./gradlew -PtellusTargets=mc1201 :mc1201:build --offline --max-workers=2 --console=plain
+./gradlew :mc1201:build
 ```
 
-The full target build passed: 960 ordinary tests (949 passed, 11 skipped) and
+In the original 2026-10-26 run, the full target build passed: 960 ordinary tests (949 passed, 11 skipped) and
 7 parallel-generation tests (6 passed, 1 skipped), no failures or errors. The
 artifact hash and final regression observations are recorded in
 [summary.json](validation/sodium-native-20261026/summary.json).
@@ -114,7 +118,7 @@ the join/retry gate, save the player inside the apron beyond its rebase depth,
 restart the client, and verify eventual chunk receipt and commit without the
 60-second timeout seen before the retry fix.
 
-## Remaining acceptance gates
+## Remaining acceptance gates at the time of the run
 
 The default 4064-block world height, larger view distances, first-generation
 real terrain at seams, long runs and memory stability, all entity/block-entity

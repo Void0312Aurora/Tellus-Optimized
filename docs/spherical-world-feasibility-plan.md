@@ -1,5 +1,11 @@
 # Spherical world feasibility, design, and test plan
 
+> Historical feasibility and design record ([5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/spherical-world-feasibility-plan.md)).
+> Its proposed architecture and missing-work statements reflect the RFC
+> baseline, not the current implementation. For subsequent geometry results and runtime status, see the
+> [documentation index](README.md#research-not-runtime-acceptance) and
+> [Sphere-Face guide](sphere-face-generator.md).
+
 This document records the feasibility boundary for the twelve spherical-world
 requirements and defines the next research and prototype gates. It is a design
 decision document, not a claim that the current `tellus:sphere_face` prototype

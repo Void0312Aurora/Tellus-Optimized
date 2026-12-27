@@ -2,8 +2,8 @@
 
 ## Scope
 
-This is the first common-harness comparison of the three current geometry
-families:
+This is the first recorded common-harness comparison of three geometry
+candidates:
 
 - `equiangular-cube`: gnomonic/equiangular cubed sphere;
 - `spherified-cube`: the algebraically spherified cubed sphere;

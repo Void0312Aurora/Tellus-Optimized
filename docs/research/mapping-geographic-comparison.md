@@ -14,14 +14,20 @@ acceptance result.
 
 ## Reproduce
 
-The pinned geographic study must already have produced the fitted orientation
-and local GSHHG cache. Then run:
+Bootstrap the pinned geographic study as described in the
+[geographic tools](../../tools/geography/README.md). Reproduce the fitted
+orientation and compare mappings in the same output directory:
 
 ```powershell
-./tools/geography/run-mapping-geographic-study.ps1
+./tools/geography/run-geographic-study.ps1
+./tools/geography/run-mapping-geographic-study.ps1 -OutputDirectory build/geography/results
 ```
 
-The result is [mapping-geographic-loss.csv](geography/mapping-geographic-loss.csv).
+The second script requires the orientation CSV/JSON from the first and uses a
+different default output directory (`build/geography/final`). Passing the
+directory explicitly avoids mixing or missing inputs. The regenerated CSV
+will be under `build/geography/results`; the original recorded result is
+[mapping-geographic-loss.csv](geography/mapping-geographic-loss.csv).
 It contains 192 rows: 3 mappings x 2 GSHHG resolutions x 2 Antarctic coastline
 definitions x 8 cap radii x 2 boundary zones.
 

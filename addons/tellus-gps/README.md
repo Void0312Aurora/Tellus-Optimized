@@ -1,6 +1,6 @@
 # Tellus GPS 0.1.0
 
-适用于当前定制 Tellus Cube-Net 世界的独立客户端附加模组，目标为 Minecraft 1.20.1、Fabric Loader 0.16.14 与 Tellus 0.8.5 Cube-Net 分支。客户端应已安装 Fabric API。
+适用于当前定制 Tellus Cube-Net 世界的独立客户端附加模组，目标为 Minecraft 1.20.1 与 Tellus 0.8.5 Cube-Net 分支；模组元数据要求 Fabric Loader >=0.16.10，客户端应已安装 Fabric API。
 
 ## 使用
 
@@ -42,10 +42,11 @@ zoom=16
 构建入口复用父仓库现有的 Minecraft/Fabric 映射和依赖，只打包 GPS 自身的类和资源：
 
 ```sh
-./gradlew -I addons/tellus-gps/build.init.gradle -PtellusTargets=mc1201 \
-  :mc1201:gpsTest :mc1201:gpsRemapJar \
-  --offline --console=plain --no-daemon --no-parallel --max-workers=1
+./gradlew -I addons/tellus-gps/build.init.gradle \
+  :mc1201:gpsTest :mc1201:gpsRemapJar
 ```
+
+使用父仓库的 [Gradle/JDK 环境](../../docs/README.md#development)，仅当所需工具链和依赖均已缓存时才使用 `--offline`。
 
 生产产物：
 

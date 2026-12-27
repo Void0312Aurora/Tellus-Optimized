@@ -4,7 +4,16 @@
 
 **Scope:** Tellus RFC prototype on Fabric 1.20.1
 
-**Status:** decision record; no third-party dependency has been added
+**Status:** historical decision record; Immersive Portals was evaluated as a
+reference, not added as a direct dependency.
+
+The reuse rationale remains useful for the current Fabric 1.20.1
+implementation. The proof-path sizes, observed limitations and work order
+below are the October 2026 snapshots, not the present staging configuration.
+Use the [generator reference](cube-net-generator.md) for the current
+apron/coverage settings; the [acceptance matrix](validation/cube-net-acceptance-matrix-20261106/README.md)
+and [client acceptance record](cube-net-client-acceptance.md) track
+subsequent runtime and renderer evidence, including the open zero-hold gate.
 
 ## Decision
 
@@ -63,8 +72,9 @@ local leash probe is therefore useful as a seam-specific persistence check, but
 it should not grow into a general portal-transfer framework without a reuse
 decision.
 
-The upstream repository is currently marked as archived and its current README
-says it is no longer maintained. The 1.20.1 source is still valuable as a
+At the time of the audit the upstream repository was marked as archived and
+its README stated that it was no longer maintained. The evaluated 1.20.1 source
+is still valuable as a
 reference and its license permits reuse with attribution, but version and Mixin
 compatibility must be treated as an implementation cost.
 
@@ -81,7 +91,7 @@ remain Tellus-owned:
 - same-Level movement correction, PREPARE/STAGED/COMMIT/RELEASE handshake;
 - holonomy, corner quarantine, and apron overlap rules.
 
-## Work-order change
+## Historical work-order change
 
 1. Keep the non-player passenger/leash and player-mounted boat fixtures as
    verified RFC probes, not as broad generic entity coverage.

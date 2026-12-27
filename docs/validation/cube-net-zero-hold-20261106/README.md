@@ -2,6 +2,8 @@
 
 > Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
 
+本记录仍是 M11 诊断而非完整实机验收。望江水位、地形疑虑和 DH 特征缺失的结案不改变 M11 独立门槛；当前 Cube-Net DH 请求因 direct feature 能力门退回 native chunk。参见[现行矩阵](../cube-net-acceptance-matrix-20261106/README.md)。
+
 本记录针对 M11「逐帧零跳变（zero-hold）」。目标是把“切面帧间出现空档”的候选拆成可观察的生命周期事件，并让提交前的客户端数据条件可判定。本文不把静态编译或历史录屏当成当前 M11 通过证据。
 
 ## 候选定位
@@ -35,7 +37,7 @@
 ## 复现步骤（需要实机）
 
 1. 构建当前 `mc1201` 客户端，在测试客户端 JVM 参数加入 `-Dtellus.cubeNet.debugHold=true`。
-2. 使用已有 `tellus:cube_net` datapack 测试世界；分别准备 Indigo 与 Sodium `0.5.13+mc1.20.1`，再分别测试正向、反向步行和冲刺。不要使用 `/tp` 代替移动跨 seam。
+2. 使用[客户端复现步骤](../../cube-net-client-acceptance.md#isolated-runs)中配置的 `tellus:earth_cube_net` 独立测试世界（generator ID 为 `tellus:cube_net`）；分别准备 Indigo 与 Sodium `0.5.13+mc1.20.1`，再分别测试正向、反向步行和冲刺。不要使用 `/tp` 代替移动跨 seam。
 3. 录制原生分辨率视频，并保留客户端 `latest.log`、服务端日志、Git revision 和 SHA256。
 4. 从每个 transition UUID 提取 prepare/ready/commit/first-render-frame 以及 frame 1–8；同步观察 marker、船/玩家、手持物、相机和光照。
 5. 判定：任何 frame 1 空 terrain/黑帧、位置回退、相机翻转、跨一帧以上的目标 mesh 缺失均为 FAIL；只有双向、两 renderer、步行/冲刺都满足才可更新 M11 为 PASS。

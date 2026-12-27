@@ -1,5 +1,13 @@
 # Spherical lattice RFC validation
 
+> Historical RFC research and executed checks, not a current build report.
+> Local toolchain limitations and phase status describe the original experiment
+> ([record at 5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/spherical-lattice-rfc-validation.md)).
+> The focused test classes remain in `mc1201/src/test`; see the
+> [research tools](../tools/conformal/README.md) and
+> [current Sphere-Face guide](sphere-face-generator.md) for separate reproduction
+> and runtime scope.
+
 This document records the first executable part of Issue #1. It is a
 deterministic research prototype, not a replacement for `tellus:sphere_face`.
 The prototype lives in `SphericalLatticePrototype` and is deliberately

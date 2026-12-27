@@ -14,8 +14,11 @@ old save with different coordinates.
 This is a terrain-only prototype. Buildings, roads, inland water levels,
 vegetation, real biome classification, collision frame changes, and curvature
 rendering are not wired into this entry point. The
-prototype uses a fixed biome and a basic cover palette. It is not a generation
-quality comparison or a substitute for the full Tellus building/road pipeline.
+prototype uses a fixed biome and shared spherical terrain/surface rules. It is
+not a generation quality comparison or a substitute for the full Tellus
+building/road pipeline. The current native pipeline participates in biome and
+terrain stages; the carver and decoration stages are intentionally empty.
+See [Cube-Net](cube-net-generator.md) for the distinct single-Level generator.
 
 ## Geometry and storage
 
@@ -92,10 +95,11 @@ part of a dimension JSON can be:
 The enclosing dimension type must have the same `min_y` and `height`. This
 configuration is for an explicit new dimension; there is no world-preset button
 or automatic save conversion at this stage. The two radius fields define the
-eight-corner quarantine. Chunks whose conservative footprint intersects either
-the excluded cap or its transition band fail closed until an exceptional-region
-terrain and collision handler is added. All six faces in one planet must use
-the same two values. With the default values, the ideal eight-cap fractions are
+eight-corner quarantine. Chunks classified as intersecting an excluded cap
+fail closed before terrain materialization. Ordinary terrain can be generated
+in the transition band, but player admission remains restricted to the
+ordinary area; the band is not playable exceptional-region geometry. All six
+faces in one planet must use the same two values. With the default values, the ideal eight-cap fractions are
 0.4434% for the excluded caps and 0.6034% for the cap plus transition band.
 The conservative n=128 conformal mesh study measured about 0.7559% for the
 whole-cell quarantined area; the latter is the current planning figure until a
@@ -152,9 +156,16 @@ remain work for later stages.
 
 ## Validation
 
+To build and verify the current target from the repository root:
+
 ```sh
-./gradlew -PtellusTargets=mc1201 :mc1201:build --offline --no-daemon
+./gradlew :mc1201:build
 ```
+
+Use `--offline` only with the required local dependency/toolchain cache.
+For the routed-player fixture, see the [headless benchmark instructions](headless-benchmark.md).
+The following dated/earlier results describe their original source snapshots,
+not a new run on this checkout.
 
 The earlier runtime build recorded 698 tests, two skips, and no failures.
 The 2026-10-15 follow-up `:mc1201:check --offline --no-daemon --max-workers=2`
@@ -201,12 +212,14 @@ the server transfer and rollback path remains healthy, not client rendering or
 prediction. Payload encoding, malformed-frame rejection, and stale-revision
 handling are covered by the module tests.
 
-Local artifacts are `tools/benchmark-results/sphere-runtime-scale1-checked.json`,
+The original local artifacts were
+`tools/benchmark-results/sphere-runtime-scale1-checked.json`,
 its `.server.log`, and `sphere-runtime-scale1-saved-check.json`. The checked run
-is under `sphere-runtime-smoke-x_2vnc4l/checked-run`; the earlier run was stopped
-after a command-parser error, which was fixed before the passing run. Artifacts
-are ignored by Git. The runner records the base revision and dirty-worktree
-status because the tests preceded committing this change.
+was under `sphere-runtime-smoke-x_2vnc4l/checked-run`; the earlier run was stopped
+after a command-parser error, which was fixed before the passing run. These
+ignored files may not be present in a fresh checkout. The runner recorded
+the base revision and dirty-worktree status because the tests preceded
+committing this change.
 
 A separate isolated headless server run requested one `FULL` chunk near
 46.02176 N, 7.74811 E using existing DEM caches, face 2 and scale 1. The engine

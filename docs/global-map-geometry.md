@@ -1,8 +1,8 @@
 # Global map geometry kernel
 
-`GlobalMapModel` is the compatibility kernel for the current Tellus generator.
-It keeps the existing Tellus block projection as the world coordinate system
-and adds deterministic local charts on top of it. It is not the final
+`GlobalMapModel` is the compatibility kernel for the projected
+`tellus:earth` generator. It keeps the existing Tellus block projection as the
+world coordinate system and adds deterministic local charts on top of it. It is not the final
 projection-free spherical geometry model; that model is documented in
 [`sphere-world-geometry.md`](sphere-world-geometry.md) and implemented by
 `SphereWorldModel`.
@@ -36,15 +36,15 @@ boundaries, projection round trips, error reduction with order, safe footprint
 calculation, and chart-based order selection. These tests are geometry checks;
 they do not claim that Minecraft has spherical collision or a wrapped world.
 
-A headless integration probe now runs the chart model inside a real Tellus world
-benchmark. At scale 1, a radius-1 generation centered on chunk X `55424`
+The [headless benchmark](headless-benchmark.md) can probe the chart model inside
+a real Tellus world. An earlier integration run recorded the following result. At scale 1, a radius-1 generation centered on chunk X `55424`
 crossed the chart boundary from X `865` to `866`; neighboring chunk centers
 were assigned local X coordinates `1016` and `8`, respectively. Both charts
 selected expansion order 1 and the computed truncation bound was approximately
 `0.01986 m`. All nine chunks generated successfully and their block-state
 hashes were recorded.
 
-This validates coordinate assignment and chart-boundary handling in the active
-world projection. The generator still does not use chart requests to load
+That historical run validated coordinate assignment and chart-boundary handling
+in the tested projected world. The generator still does not use chart requests to load
 progressive terrain data, and the expansion order does not yet select a terrain
 LOD or alter `fillFromNoise`; those remain future integration work.

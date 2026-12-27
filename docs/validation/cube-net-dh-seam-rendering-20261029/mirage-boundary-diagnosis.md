@@ -2,6 +2,8 @@
 
 > Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
 
+Later Wangjiang same-save A/B evidence [isolated terrain-only direct DH feature loss](../cube-net-wangjiang-acceptance-20261111/README.md); the current Cube-Net direct feature gate returns false and falls back to native chunk LOD. That later result closes the identified missing-feature cause, not the fixed-marker approach or full seam-visual/performance matrix studied here.
+
 This note records the current Prism run after the earlier renderer batches. It
 keeps visual observations, protocol state, and source-level diagnosis separate.
 

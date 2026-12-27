@@ -2,6 +2,8 @@
 
 > Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
 
+下文的版本“最新”、上游 issue 状态与错误归属均属于 2026-10-27 当次核查；没有重新检查上游版本或运行 shader。历史 shader-on promotion / reload 与 RTX overworld 结果仍属局部验证，不替代当前 Cube-Net 完整 M8/M11/多人视觉矩阵。
+
 测试实例固定为 Minecraft 1.20.1、Tellus 0.8.4、Sodium 0.5.13、Iris 1.7.6、Indium 1.0.36。使用独立 Prism 数据目录和 `:104` Xvfb，OpenGL 实际渲染器是 Mesa llvmpipe（OpenGL 4.5）。因此本报告验证异常、资源重载和 seam 控制流，不代表 RTX 驱动上的性能或全部 shader 稳定性。
 
 光影包从 Complementary Development 的官方 GitHub release 获取：<https://github.com/ComplementaryDevelopment/ComplementaryReimagined/releases>。
@@ -48,7 +50,7 @@ DH 证据：[`dh-iris-tellus-latest.log`](https://github.com/Void0312Aurora/Tell
 按仓库内固定提交和补丁重建了 `3.3.1-tellus.1` Fabric 1.20.1 fork：loader
 `f0cefb7a994a670ca653e3dd52ff345275018724`、core
 `b0a5f3506364485eb9e4cd94b5343304adb6c88c`，并新增
-[`core-render-order.patch`](/home/void0312/Workshop/tellus-optimized/compat/distant-horizons/patches/core-render-order.patch)。该补丁保持 DH 的
+[`core-render-order.patch`](../../../compat/distant-horizons/patches/core-render-order.patch)。该补丁保持 DH 的
 `DhApiBeforeRenderEvent` 参数上下文完整，等待 Iris 更新
 `deferTransparentRendering` 后重新计算 `renderPass`，避免首帧使用过时的
 `OPAQUE_AND_TRANSPARENT`。
@@ -74,7 +76,7 @@ Tellus-managed download 回退警告。
 - `Unexpected; somehow the Opaque + Translucent pass ran with shaders on.` 的直接来源是 Iris 1.7.6 的 `net.irisshaders.iris.compat.dh.LodRendererEvents`。Iris 在 `DhApiBeforeRenderEvent` 中设置 DH 的 `deferTransparentRendering`，但 DH 3.3.3 的 `ClientApi` 先用上一个状态计算 `renderPass`，之后才触发这个事件；首次渲染时默认值为 false，于是先形成 `OPAQUE_AND_TRANSPARENT`，随后 Iris 已经发现 shader pipeline 为 active，便在 `DhApiBeforeRenderPassEvent` 记录该错误。这个顺序冲突发生在 Iris↔DH 的渲染事件协议，Tellus 和 seam 代码不在调用链中。日志中该错误只出现一次，后续 shader 加载和 seam 往返继续完成。
 - `Tellus-managed terrain downloads are unavailable...` 则是 Tellus 的主动能力检测。`DistantHorizonsIntegration.generationGateAvailable()` 反射查找 `IDhApiWorldGenerator.getGenerationAvailability(...)`；官方 DH 3.3.3 的接口没有这个 Tellus 扩展方法，于是 Tellus 按设计切换 legacy 远景生成路径。仓库中的 `compat/distant-horizons` 补丁给 DH 3.3.1-tellus.1 增加了该方法，因此这不是 seam 失败，也不是 API 主版本不兼容，而是安装了官方 DH 包而不是 Tellus 专用 DH 包。
 
-对应代码证据：[`DistantHorizonsIntegration.java`](/home/void0312/Workshop/tellus-optimized/src/main/java/com/yucareux/tellus/integration/distant_horizons/DistantHorizonsIntegration.java:89)、[Iris `LodRendererEvents.java`](https://github.com/IrisShaders/Iris/blob/1.20.1/src/main/java/net/irisshaders/iris/compat/dh/LodRendererEvents.java#L82-L90)、[Iris pass 检查](https://github.com/IrisShaders/Iris/blob/1.20.1/src/main/java/net/irisshaders/iris/compat/dh/LodRendererEvents.java#L263-L276)、[DH render-pass 计算](https://gitlab.com/distant-horizons-team/distant-horizons-core/-/blob/3.3.3/core/src/main/java/com/seibel/distanthorizons/core/api/internal/ClientApi.java#L512-526) 和 [DH 事件触发顺序](https://gitlab.com/distant-horizons-team/distant-horizons-core/-/blob/3.3.3/core/src/main/java/com/seibel/distanthorizons/core/api/internal/ClientApi.java#L595-603)。
+对应代码证据：[`DistantHorizonsIntegration.java` 启动警告](https://github.com/Void0312Aurora/Tellus-Optimized/blob/f80b2aa3a7b928360acc769525045a9b0308fb8a/src/main/java/com/yucareux/tellus/integration/distant_horizons/DistantHorizonsIntegration.java#L90-L99)、[同一历史提交的能力检测](https://github.com/Void0312Aurora/Tellus-Optimized/blob/f80b2aa3a7b928360acc769525045a9b0308fb8a/src/main/java/com/yucareux/tellus/integration/distant_horizons/DistantHorizonsIntegration.java#L147-L154)、[Iris `LodRendererEvents.java`](https://github.com/IrisShaders/Iris/blob/1.20.1/src/main/java/net/irisshaders/iris/compat/dh/LodRendererEvents.java#L82-L90)、[Iris pass 检查](https://github.com/IrisShaders/Iris/blob/1.20.1/src/main/java/net/irisshaders/iris/compat/dh/LodRendererEvents.java#L263-L276)、[DH render-pass 计算](https://gitlab.com/distant-horizons-team/distant-horizons-core/-/blob/3.3.3/core/src/main/java/com/seibel/distanthorizons/core/api/internal/ClientApi.java#L512-526) 和 [DH 事件触发顺序](https://gitlab.com/distant-horizons-team/distant-horizons-core/-/blob/3.3.3/core/src/main/java/com/seibel/distanthorizons/core/api/internal/ClientApi.java#L595-603)。
 
 
 ## 社区交叉证据

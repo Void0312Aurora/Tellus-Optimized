@@ -16,15 +16,16 @@
 From the repository root with JDK 21 and JUnit Console Standalone 1.10.2:
 
 ```powershell
-./tools/run-spherical-incision-study.ps1 -OutputCsv docs/research/cap-radius-baseline.csv
+./tools/run-spherical-incision-study.ps1
 ```
 
 Use `-JunitJar <path>` if the jar is outside the local
-`build/rfc-junit` directory. The runner compiles all five required RFC sources,
-four test classes, and the study into a fresh build directory; it aborts on a
-compilation, test, or study failure. It does not use old compiled classes or
-download dependencies. Default output goes under `build/rfc-incision` so a
-routine rerun does not overwrite the published record.
+`build/rfc-junit` directory. The runner compiles the required RFC sources,
+focused test classes, and the study into a fresh build directory; it aborts on
+a compilation, test, or study failure. It does not use old compiled classes or
+download dependencies. The default output is
+`build/rfc-incision/cap-radius-baseline.csv`, so a routine rerun does not
+overwrite the published record. Use `-OutputCsv` for an alternative local output.
 
 A second fresh compilation and run reproduced all 16 CSV rows byte for byte,
 verified by comparing SHA-256 of the recorded and reproduced files.

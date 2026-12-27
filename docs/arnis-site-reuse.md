@@ -1,6 +1,11 @@
 # Arnis site reuse: native-face planar layouts
 
-> The dated phase results include historical 1.21.1 checks; the active Tellus target is Fabric 1.20.1. These results are not a new run.
+> The dated phase results include historical 1.21.1 checks; the active Tellus
+> target is Fabric 1.20.1. This page records the reuse contract and license
+> provenance. For current source packages, runtime enablement, vegetation
+> guards and automatic elevation anchors, see
+> [the site integration reference](site-integration-plan.md). The results
+> below are not a new run.
 
 ## Phase-one correction (2026-11-17)
 
@@ -21,9 +26,12 @@ its lines and fixtures are omitted while valid base cover remains. This is a
 conservative admission change, not a full internal rectangle-fitting algorithm.
 
 Shared source registration and complete-neighborhood **input preparation** are
-implemented. Phase two adds an opt-in native terrain/surface/fixture path for
-1.20.1 and shared 1.21.1, including integer final-ground queries and rotated apron
-mapping. Deployment, real-DEM/world-save and DH visual acceptance remain separate;
+implemented. The historical phase two added an opt-in native
+terrain/surface/fixture path for 1.20.1 and then-supported 1.21.1, including
+integer final-ground queries and rotated apron mapping. The active 1.20.1
+path subsequently gained hard-site vegetation write guards and approximate
+automatic anchors from adjoining natural road/building heights. Deployment,
+real-DEM/world-save and DH visual acceptance remain separate;
 see [phase-two implementation and limits](site-native-phase2.md) and
 [the integration plan](site-integration-plan.md).
 
@@ -60,7 +68,7 @@ Audited reused code paths:
 - [`surfaces.rs`](https://github.com/louis-e/arnis/blob/c96872e0fa21573402d1b731ea87f796e8caa1d2/src/element_processing/surfaces.rs): known surface tag families, reduced to concrete version-neutral materials
   rather than copying a randomized block palette.
 
-## Frozen API and coordinates
+## Layout API and coordinates
 
 `ArnisSiteLayout.create(SitePlan plan, long seed)` returns an immutable layout:
 
@@ -127,19 +135,24 @@ no-fit degradation, explicit/unknown surfaces, protected roads/buildings/water
 mask, exact track infield and deferred lanes, added badminton/table tables, seeded sparse plants
 and query order, parking aisles, venue and unavailable-elevation fallback.
 
-Historical prototype validation: an isolated `javac --release 17` run against the actual current `SitePlan` and
+Historical prototype validation: an isolated `javac --release 17` run against the then-current `SitePlan` and
 `OsmSiteFeature`, cached pure geometry classes, JUnit 5.10.2 and fastutil 8.5.9
 passed **11/11** (including arbitrary source-ID alias invariance). Initial runner execution lacked fastutil; adding the cached
 scanline dependency resolved the classpath failure. No Gradle invocation, client
 startup, world generation, deployment or visual acceptance was performed by this
-layout task. Shared Gradle and native source/ProtoChunk checks remain Lead's
-serialized integration gate.
+layout task. At that stage the full Gradle and native source/ProtoChunk
+checks had not yet been performed.
 
-Current phase-one validation is separate from the historical isolated runner:
+The historical phase-one validation is separate from the isolated runner:
 the targeted mc1201 and mc1211 Gradle tasks each ran 110 cases (108 passed,
-2 expected skips, zero failures). The opt-in regional source/pure-planning task
-also passed independently; native terrain/block writers and visual acceptance
-remain pending. See [the integration plan's evidence](site-integration-plan.md#验收与证据).
+2 expected skips, zero failures), and the opt-in regional source/pure-planning
+task passed independently. Native terrain/block writers were pending at that
+stage, not in the current implementation: phase two exercised native
+ProtoChunks and rotated apron writes, and later tests cover vegetation guards
+and automatic anchor inputs. None of these bounded tests implies complete
+natural-DEM, persisted-world or client/DH visual acceptance. See the dated
+[phase-two evidence](site-native-phase2.md) and the current
+[integration plan's test entry and limits](site-integration-plan.md#验收与证据).
 
 ## Upstream NOTICE (verbatim)
 
