@@ -3,6 +3,7 @@ name: Gradle build
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -38,7 +39,7 @@ jobs:
         run: ./gradlew build --stacktrace
 
       - name: Publish the dev build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           # The Distant Horizons fork is built outside this repository, so its jars come from their own release.
