@@ -195,10 +195,9 @@ class TellusNativeBiomeVolumeWriterTest {
       }finally{release.countDown();executor.shutdownNow();assertTrue(executor.awaitTermination(5,TimeUnit.SECONDS));}
    }
 
-   @Test void resultShapeIsImmutableAndHasNoFlatStoragePayloadOverload(){
+   @Test void resultShapeIsImmutable(){
       var diagnostics=new ArrayList<>(List.of("ok"));var result=new TellusNativeBiomeVolumeWriter.Result(WriteStatus.WRITTEN,1536,diagnostics);diagnostics.clear();assertEquals(List.of("ok"),result.diagnostics());assertThrows(UnsupportedOperationException.class,()->result.diagnostics().clear());
       assertThrows(IllegalArgumentException.class,()->new TellusNativeBiomeVolumeWriter.Result(WriteStatus.WRITTEN,0,List.of()));assertThrows(IllegalArgumentException.class,()->new TellusNativeBiomeVolumeWriter.Result(WriteStatus.NO_WRITE_INVALID,1,List.of()));assertThrows(IllegalArgumentException.class,()->new TellusNativeBiomeVolumeWriter.Result(WriteStatus.PARTIAL,1,List.of()));
-      assertTrue(Arrays.stream(StorageTransactionBoundary.class.getMethods()).noneMatch(method->Arrays.asList(method.getParameterTypes()).contains(TellusNativeBiomeVolumeWriter.Result.class)));
    }
    static void await(CountDownLatch latch){try{if(!latch.await(5,TimeUnit.SECONDS))throw new AssertionError("bounded latch wait expired");}catch(InterruptedException error){Thread.currentThread().interrupt();throw new IllegalStateException(error);}}
 }

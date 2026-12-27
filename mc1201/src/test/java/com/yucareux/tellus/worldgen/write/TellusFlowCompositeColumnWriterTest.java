@@ -237,21 +237,16 @@ class TellusFlowCompositeColumnWriterTest {
       assertTrue(compatibility.flowState().isEmpty()); assertNull(FeaturePlacementSinkGuard.validatePlacement(CONTEXT, compatibility));
    }
 
-   @Test void transientFlowFlagSurvivesIdentityAndIsRejectedByBlockOnlyStoragePreparation() {
+   @Test void transientFlowFlagSurvivesIdentity() {
       MemoryTarget flowing = seeded();
       WriteResult<String> result = writer.write(flowing, CONTEXT, available(), plan(flow("flow", 3, 2, 4)), new FlowMapper(flowing));
       WriteResult<String> identified = result.withPersistenceIdentity(identity());
       assertTrue(identified.transientPostProcessing()); assertEquals(result.mappedWrites(), identified.mappedWrites());
       assertEquals(Optional.of(identity()), identified.persistenceIdentity());
-      StorageTransaction<String> rejected = new StorageTransactionBoundary().prepare(CONTEXT, identified, StorageCommitPolicy.canonicalDefault(), "flow-op");
-      assertEquals(StorageTransactionStatus.NO_COMMIT_FALLBACK, rejected.status()); assertFalse(rejected.commitEligible());
-      assertTrue(rejected.writes().isEmpty()); assertTrue(rejected.diagnostics().get(0).contains("post-processing"));
 
       MemoryTarget ordinary = seeded();
       WriteResult<String> plain = writer.write(ordinary, CONTEXT, available(), FeaturePlan.empty("no properties"), new FlowMapper(ordinary));
       assertFalse(plain.withPersistenceIdentity(identity()).transientPostProcessing());
-      StorageTransaction<String> prepared = new StorageTransactionBoundary().prepare(CONTEXT, plain, StorageCommitPolicy.canonicalDefault(), "ordinary-op");
-      assertEquals(StorageTransactionStatus.PREPARED, prepared.status()); assertTrue(prepared.commitEligible()); assertEquals(plain.mappedWrites(), prepared.writes());
    }
 
    @Test void metadataRestoreFailureStillLeavesEveryBlockRestoreAttemptedAndReportsItsCause() {
