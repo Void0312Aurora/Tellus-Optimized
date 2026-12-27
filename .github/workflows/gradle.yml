@@ -34,7 +34,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
 
-      - name: Build and test every target
+      - name: Build and test Minecraft 1.20.1 Fabric
         run: ./gradlew build --stacktrace
 
       - name: Publish the dev build
