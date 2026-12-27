@@ -1,5 +1,7 @@
 # Non-default Cube sea-offset: real native save/restart acceptance
 
+> Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
+
 ## Accepted result
 
 Both **mc1201 and mc1211** pass three independent native server launches against the same isolated copied world, with two stored-generator reloads. Every launch observes a genuine `CubeNetBiomeSource` carrying `height_offset=76`, runtime sea level **88**, and a native saved `sea_level=76`. The original world/cache and all Java source remain unchanged during each run.

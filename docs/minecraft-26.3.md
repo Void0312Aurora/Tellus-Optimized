@@ -1,5 +1,7 @@
 # Minecraft Java Edition 26.3 compatibility
 
+> Historical upstream/migration record. Its old build targets, source paths and test results describe a prior checkout, not current support. This branch builds Fabric 1.20.1 only; exact history is available at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88).
+
 Tellus 0.8.3 adds Minecraft 26.3 targets for Fabric and NeoForge. Both require Java 25. Fabric uses Loader 0.19.5 and Fabric API 0.160.5+26.3; NeoForge uses 26.3.0.3-beta. Distant Horizons support was added after the initial port; see [the 3.3.1 integration notes](distant-horizons-3.3.1.md).
 
 ## Build and source reuse

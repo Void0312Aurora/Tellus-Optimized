@@ -1,5 +1,7 @@
 # Cube-Net 道路修复验证记录（2026-11-14）
 
+> Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
+
 本轮修复本地自定义 Cube-Net 道路绘制规则，覆盖 Minecraft 1.20.1 实现及 mc1211 共用实现。1.20.1 完整构建、原生区块测试、并行测试与 1.21.1 编译均通过。正式 10km 世界没有由本轮操作重生成，正在运行的客户端仍使用原来的 JAR；修复构建单独存放。
 
 ## 代码行为
@@ -38,14 +40,13 @@
 ## 重现
 
 ```bash
-./gradlew -PtellusTargets=mc1201,mc1211 \
-  :mc1201:build :mc1211:compileJava :mc1211:compileTestJava \
+./gradlew :mc1201:build \
   --offline --console=plain --no-daemon --no-parallel --max-workers=4
 
-python3 -B scripts/validate_cube_net_roads.py \
+python3 -B tools/validate_cube_net_roads.py \
   mc1201/build/test-results/test/TEST-com.yucareux.tellus.worldgen.CubeNetRoadGenerationTest.xml
 
-python3 -B scripts/validate_cube_net_roads.py --self-test
+python3 -B tools/validate_cube_net_roads.py --self-test
 ```
 
 ## 构建与证据

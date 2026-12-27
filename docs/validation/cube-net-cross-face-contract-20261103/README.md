@@ -1,5 +1,7 @@
 # Cube-Net 跨面坐标与采样契约（2026-11-03）
 
+> Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
+
 这份记录冻结当前跨面工作的几何约定。它描述的是地形生成的输入坐标和
 归属规则，不改变地形高度、噪声或生物群系参数。
 

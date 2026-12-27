@@ -1,5 +1,7 @@
 # Real nonempty lifecycle save/restart — verified
 
+> Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
+
 Both actual Fabric servers used disposable copies of the same historical GIS
 FULL chunk and cache. No synthetic sampler or replacement region writer was used.
 

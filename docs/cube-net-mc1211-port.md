@@ -1,5 +1,7 @@
 # Cube-Net → Minecraft 1.21.1（Fabric）移植评估
 
+> Historical upstream/migration record. Its old build targets, source paths and test results describe a prior checkout, not current support. This branch builds Fabric 1.20.1 only; exact history is available at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88).
+
 > 分支：`feat/cube-net-parity`。本评估在保留 `60760b04a`（结构开关）、`fed70dced`（世界设置）、`2ff2616f7`（预载 + datapack 命令）的前提下完成。仅进行源码/编译检查，不启动客户端或服务器。
 
 ## 结论（评估优先）

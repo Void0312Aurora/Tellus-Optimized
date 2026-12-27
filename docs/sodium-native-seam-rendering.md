@@ -42,8 +42,8 @@ initial stream arrives before a joining client's staging cache is ready.
 
 ## Validation
 
-The [evidence directory](validation/sodium-native-20261026/) contains a build
-log, counts, filtered transition logs, and sign screenshots. Full disposable
+The [compact result](validation/sodium-native-20261026/summary.json) retains counts and checks. The [historical snapshot](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261026) contains the build
+log, filtered transition logs and sign screenshots. Full disposable
 saves, raw logs, and recordings remain in
 `tools/benchmark-results/sodium-native-20261026/`; these are intentionally not
 published as repository artifacts.

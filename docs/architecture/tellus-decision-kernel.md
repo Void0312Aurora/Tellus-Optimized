@@ -1,5 +1,7 @@
 # Tellus 地形 Decision Kernel 与三种写入适配架构
 
+> Historical design document from the multi-version/migration phase. The current branch supports Fabric 1.20.1; proposed interfaces and old file paths describe that historical snapshot, available at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/architecture). The source and tests are authoritative.
+
 > **审计范围**：`EarthBiomeSource`、`CubeNetBiomeSource`、`CubeNetSurfacePolicy`、`SphereTerrainMaterializer`、`EarthChunkGenerator`、`CubeNetChunkGenerator`、`SphereFaceChunkGenerator`。
 >
 > **目标**：把“地理数据取样 → 一列地形/水/生物群系/表面材质决定 → 特征规划 → Minecraft 块写入”拆成可组合的 kernel，同时保留现有 Earth、Cube-Net、Sphere-face 的坐标所有权、LOD/预加载、延迟细化和版本桥接行为。

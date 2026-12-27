@@ -1,5 +1,7 @@
 # Unified native production entrypoints: actual acceptance
 
+> Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
+
 ## Production delta
 
 `-Dtellus.worldgen.pipeline=unified` selects the new generator-owned native pipeline. Unset or `legacy` retains the old bodies with no additional target acquisition, source reads or observations; mode is fixed when each generator is constructed. The default remains **LEGACY** until the remaining world-offset/lifecycle gates pass.

@@ -1,5 +1,7 @@
 # DH 长距离生成与 RTX 性能验证（2026-10-27）
 
+> Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
+
 ## 测试范围
 
 - 实例：`tellus-native-shader-dh-fork-rtx-long-20261027`。
@@ -29,7 +31,7 @@
 | DH 关闭 | 平均 300.6（16） | 215.3 W | 50.5% | 6422 MiB |
 | DH 开启 | 平均 185.8（21） | 223.2 W | 46.8% | 6445 MiB |
 
-DH 开启时 FPS 从约 301 降到约 186，且 GPU 功耗和显存占用上升；因此 DH LOD 确实进入了实际 RTX 渲染路径。截图 [`phase2-dh-on.png`](phase2-dh-on.png) 的 F3 还显示 188 FPS、RTX 3090、Sodium renderer、DH 3.3.1-tellus.1 和 OpenGL Rendering API，远景队列 `Failed: 0`。
+DH 开启时 FPS 从约 301 降到约 186，且 GPU 功耗和显存占用上升；因此 DH LOD 确实进入了实际 RTX 渲染路径。截图 [`phase2-dh-on.png`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/rtx-long/phase2-dh-on.png) 的 F3 还显示 188 FPS、RTX 3090、Sodium renderer、DH 3.3.1-tellus.1 和 OpenGL Rendering API，远景队列 `Failed: 0`。
 
 ## 错误与边界
 
@@ -37,4 +39,4 @@ Iris 1.7.6 在 r5.5.1 重载时反复记录 `BIOME_PALE_GARDEN` uniform 未知�
 
 本轮长距离测试使用 `minecraft:overworld`。新建的测试世界没有加载 Tellus cube-net/sphere datapack 维度，所以还没有把 8192 格长距离生成结论外推到 Tellus 球面维度；这部分需要单独装入球面测试世界后复测。
 
-完整日志和监控文件：[`phase1-server.log`](phase1-server.log)、[`phase1-server-debug.log`](phase1-server-debug.log)、[`phase1-client.log`](phase1-client.log)、[`phase2-fps.csv`](phase2-fps.csv)、[`phase2-dmon-controlled.log`](phase2-dmon-controlled.log)。结构化数据：[`dh-rtx-long-20261027.json`](dh-rtx-long-20261027.json)。
+完整日志和监控文件：[`phase1-server.log`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/rtx-long/phase1-server.log)、[`phase1-server-debug.log`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/rtx-long/phase1-server-debug.log)、[`phase1-client.log`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/rtx-long/phase1-client.log)、[`phase2-fps.csv`](phase2-fps.csv)、[`phase2-dmon-controlled.log`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/rtx-long/phase2-dmon-controlled.log)。结构化数据：[`dh-rtx-long-20261027.json`](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/sodium-native-20261027/rtx-long/dh-rtx-long-20261027.json)。

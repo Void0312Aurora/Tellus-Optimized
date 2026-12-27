@@ -1,5 +1,7 @@
 # Cube-Net zero-hold 诊断与门控（2026-11-06）
 
+> Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
+
 本记录针对 M11「逐帧零跳变（zero-hold）」。目标是把“切面帧间出现空档”的候选拆成可观察的生命周期事件，并让提交前的客户端数据条件可判定。本文不把静态编译或历史录屏当成当前 M11 通过证据。
 
 ## 候选定位

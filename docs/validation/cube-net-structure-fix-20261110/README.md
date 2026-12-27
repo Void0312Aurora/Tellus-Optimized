@@ -1,5 +1,7 @@
 # Cube-Net 原生结构缺陷补齐（2026-11-10）
 
+> Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
+
 ## 本轮范围
 
 本轮直接补齐上轮审计的三类生产缺陷：结构/OSM/地标碰撞坐标，海底神殿地形适配，地下结构重定位条件与随机深度。目标是 Fabric mc1201 与 mc1211 的现有 Cube-Net 生成器，不扩称 Sphere 全功能化、客户端接缝移植或其他 loader 已完成。
@@ -10,17 +12,17 @@
 
 ### 1. 结构碰撞
 
-- [共享碰撞边界](../../../src/main/java/com/yucareux/tellus/worldgen/CubeNetStructureCollision.java)将原生 BoundingBox 的 engine-planar **方块中心**精确反解为各 canonical face 的 inclusive cell bounds，覆盖六面平移、旋转、反向轴和负坐标。
+- [共享碰撞边界](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/worldgen/CubeNetStructureCollision.java)将原生 BoundingBox 的 engine-planar **方块中心**精确反解为各 canonical face 的 inclusive cell bounds，覆盖六面平移、旋转、反向轴和负坐标。
 - 删除双版本把 `address.blockX/Z()` 再乘16的错误；不再将 planar bbox 直接交给 face-local rasterizer。
 - 检查完整结构框，而不是裁剪到起始区块附近96格；按世界比例换算查询半径（米），保留非阻塞 OSM 查询。
-- 终审补充查询预算：非阻塞仅限制等待，不保证同步工作有界。[tile准入](../../../src/main/java/com/yucareux/tellus/world/data/osm/OsmGeoQueryBudget.java)使用源初始化后实际解析的zoom，在至多两个Mercator窗口上以long计数，building/roads每类完整范围最多256个tile访问（roads/area各一遍）；超过预算不生成TileKey、不查询前缀、不缩小范围，返回empty+cacheMiss，保持未知/原start。禁用类别不初始化源，碰撞查询不再附带未使用的water查询；地标独立继续检查。
+- 终审补充查询预算：非阻塞仅限制等待，不保证同步工作有界。[tile准入](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/world/data/osm/OsmGeoQueryBudget.java)使用源初始化后实际解析的zoom，在至多两个Mercator窗口上以long计数，building/roads每类完整范围最多256个tile访问（roads/area各一遍）；超过预算不生成TileKey、不查询前缀、不缩小范围，返回empty+cacheMiss，保持未知/原start。禁用类别不初始化源，碰撞查询不再附带未使用的water查询；地标独立继续检查。
 - 建筑、道路、road area 分别使用实际已有 footprint。部分 cache miss 但已有可用 feature 时仍检查；空结果不补造几何。
 - 地标通过 canonical cell 的真实 GeoPoint 转到 Earth grid，再执行既有 landmark intersection；地标不再被“建筑和道路缓存同时为空”短路掉。
 - 对普通展开网相邻面分别取交；空隙/apron 不擅自作为 canonical owner 栅格化。
 
 ### 2. 地下结构
 
-[纯原生规则](../../../src/main/java/com/yucareux/tellus/worldgen/TellusStructureAdaptationRules.java)逐项提取当前 Earth 算法的条件和数值；[原生结构适配器](../../../src/main/java/com/yucareux/tellus/worldgen/CubeNetNativeStructureAdapter.java)对实际 `StructureStart` / `StructurePiece` 应用结果。
+[纯原生规则](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/worldgen/TellusStructureAdaptationRules.java)逐项提取当前 Earth 算法的条件和数值；[原生结构适配器](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/worldgen/CubeNetNativeStructureAdapter.java)对实际 `StructureStart` / `StructurePiece` 应用结果。
 
 - stronghold：保留 ocean/too-shallow/terrain-shell 条件；目标深度 `42 + seededRandom(17)`。
 - 普通 mineshaft：底部保护、14格 top cover、`30 + seededRandom(21)`。
@@ -36,16 +38,16 @@
 - 迁入 Earth 的 margin8/step8/coreInset8、85% ocean、70% depth>=12、核心 `max(19, ySpan-4)` 深度准入。
 - 通过球面真实水体类别区分 ocean/inland；使用当前有效 height scale/sea/profile 对地形与水面高度归一化。
 - 根及逐 piece 按 `effectiveSeaLevel - 2` 调整，保留 world bounds clamp；开关 water=false 时仍遵循 Earth 既有的跳过水深检查但执行高度偏移行为。
-- [MonumentBuilding Mixin](../../../src/main/java/com/yucareux/tellus/mixin/OceanMonumentBuildingMixin.java)由仅识别 Earth 改为公共 `TellusGeodeticPosition`，让 Cube 同样使用低于原版最小值的有效海平面；保留现有 root→child move 和 reload rebuild 修正。
+- [MonumentBuilding Mixin](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/main/java/com/yucareux/tellus/mixin/OceanMonumentBuildingMixin.java)由仅识别 Earth 改为公共 `TellusGeodeticPosition`，让 Cube 同样使用低于原版最小值的有效海平面；保留现有 root→child move 和 reload rebuild 修正。
 
 ## 验证层级
 
 ### 当前代码/引擎回归
 
-- [碰撞测试](../../../src/test/java/com/yucareux/tellus/worldgen/CubeNetStructureCollisionTest.java)：反射调用各目标版本的真实 generator collision adapter；六面×建筑/道路/road area 的相交与不相交；复现旧算式的空裁剪，cache miss/partial results、地标坐标、边界/gap 和 query 单位。
-- [规则测试](../../../src/test/java/com/yucareux/tellus/worldgen/TellusStructureAdaptationRulesTest.java)：19项测试，使用独立旧 Earth oracle 与 Java Random 对照；保留调用 trace、深度、条件、fit/ratio/core/far-edge/vertical 边界。
-- [原生适配集成](../../../src/test/java/com/yucareux/tellus/worldgen/CubeNetNativeStructureAdapterTest.java)：调用真实 generator 后处理，使用真实 chunk/start/piece API 核对每个 piece 偏移、references、KEEP identity、海水/浅水/干地准入、37/88非默认sea、未知高程不变；trial按目标版本注册表实际存在与否覆盖。
-- [查询预算测试](../../../src/test/java/com/yucareux/tellus/world/data/osm/OsmGeoQueryBudgetTest.java)：8项，含实际两源小范围TileKey枚举对照、date-line合计、全世界zoom16/20溢出、极区与粗比例cap；碰撞集成测试另验证真实源整世界zoom20不排队/不填cache、未知仍可命中地标、disabled/null sources不查询。
+- [碰撞测试](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/test/java/com/yucareux/tellus/worldgen/CubeNetStructureCollisionTest.java)：反射调用各目标版本的真实 generator collision adapter；六面×建筑/道路/road area 的相交与不相交；复现旧算式的空裁剪，cache miss/partial results、地标坐标、边界/gap 和 query 单位。
+- [规则测试](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/test/java/com/yucareux/tellus/worldgen/TellusStructureAdaptationRulesTest.java)：19项测试，使用独立旧 Earth oracle 与 Java Random 对照；保留调用 trace、深度、条件、fit/ratio/core/far-edge/vertical 边界。
+- [原生适配集成](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/test/java/com/yucareux/tellus/worldgen/CubeNetNativeStructureAdapterTest.java)：调用真实 generator 后处理，使用真实 chunk/start/piece API 核对每个 piece 偏移、references、KEEP identity、海水/浅水/干地准入、37/88非默认sea、未知高程不变；trial按目标版本注册表实际存在与否覆盖。
+- [查询预算测试](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/src/test/java/com/yucareux/tellus/world/data/osm/OsmGeoQueryBudgetTest.java)：8项，含实际两源小范围TileKey枚举对照、date-line合计、全世界zoom16/20溢出、极区与粗比例cap；碰撞集成测试另验证真实源整世界zoom20不排队/不填cache、未知仍可命中地标、disabled/null sources不查询。
 - 重跑原 native-runtime-default 的完整选定迁移 cohort，再附加结构类；精确命令、逐类计数和原始 XML 另存本目录，避免用历史结果代替本轮运行。
 
 | 本轮实跑 | mc1201 / Fabric 1.20.1 | mc1211 / Fabric 1.21.1 |
@@ -88,15 +90,15 @@
 
 旧 [默认验收](../native-runtime-default/README.md)及其哈希清单保留为原检查点证据，不改写成当前源码哈希。本轮新的源码清单、回归和烟测结果应以同目录 validation 记录为准。
 
-精确的[最终源码及回退ZIP](final/source-and-rollback.zip)、[最终增量补丁](final/source-delta.patch)和[最终前后源码SHA256](final/source-sha256.json)在final目录。`git apply --reverse --check`只作检查，未执行回退；需要回退时先核对SHA及并发改动，仅操作本轮16个Java路径，不使用整棵工作树reset。临时目录之外同样保留回退字节，不依赖临时目录永久存在。
+精确的[最终源码及回退ZIP](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/source-and-rollback.zip)、[最终增量补丁](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/source-delta.patch)和[最终前后源码SHA256](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/source-sha256.json)在final目录。`git apply --reverse --check`只作检查，未执行回退；需要回退时先核对SHA及并发改动，仅操作本轮16个Java路径，不使用整棵工作树reset。临时目录之外同样保留回退字节，不依赖临时目录永久存在。
 
 隔离副本实际演练发现Git反向补丁会对Mixin/probe产生LF→CRLF转换：规范化行尾后文本完全相同，但逐字节断言首次失败。随后分别验证“补丁语义反向正确”和“按ZIP before字节精确恢复”通过，并在[最终汇总](final/summary.json)的`patchEOLConversions`中保留两条路径。真正的字节精确恢复以ZIP before及SHA256为准，不以Git自动行尾转换后的文件冒充。演练仅作用于独立临时目录，未回退真实工作树。
 
 ## 原始材料入口
 
-- [最终汇总](final/summary.json)、[最终双版本构建日志](final/assemble.log)、[控制器契约日志](final/controller-tests.log)。
-- [mc1201最终逐类回归](final/mc1201/regression.json)、[XML ZIP](final/mc1201/regression-xml.zip)、[实机报告](final/mc1201/structure-smoke.json)、[原生generate报告](final/mc1201/generate.json)、[实机日志](final/mc1201/generate.server.log)。
-- [mc1211最终逐类回归](final/mc1211/regression.json)、[XML ZIP](final/mc1211/regression-xml.zip)、[实机报告](final/mc1211/structure-smoke.json)、[原生generate报告](final/mc1211/generate.json)、[实机日志](final/mc1211/generate.server.log)。
-- [最终新导出parity清单](final/fresh-parity-manifests.zip)、[严格比较结果](final/strict-parity.json)、[构建产物摘要](final/artifact-sha256.json)。
-- [预算补充前第一轮原始材料](attempt-1-before-query-budget.zip)及本目录顶层原始报告是历史attempt1（615/606）；最终材料位于final，不用第一轮Java哈希替代最终源码验收。
-- [独立终审及P2关闭记录](review.md)。
+- [最终汇总](final/summary.json)、[最终双版本构建日志](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/assemble.log)、[控制器契约日志](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/controller-tests.log)。
+- [mc1201最终逐类回归](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/mc1201/regression.json)、[XML ZIP](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/mc1201/regression-xml.zip)、[实机报告](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/mc1201/structure-smoke.json)、[原生generate报告](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/mc1201/generate.json)、[实机日志](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/mc1201/generate.server.log)。
+- [mc1211最终逐类回归](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/mc1211/regression.json)、[XML ZIP](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/mc1211/regression-xml.zip)、[实机报告](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/mc1211/structure-smoke.json)、[原生generate报告](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/mc1211/generate.json)、[实机日志](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/mc1211/generate.server.log)。
+- [最终新导出parity清单](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/fresh-parity-manifests.zip)、[严格比较结果](final/strict-parity.json)、[构建产物摘要](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/final/artifact-sha256.json)。
+- [预算补充前第一轮原始材料](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/attempt-1-before-query-budget.zip)及本目录顶层原始报告是历史attempt1（615/606）；最终材料位于final，不用第一轮Java哈希替代最终源码验收。
+- [独立终审及P2关闭记录](https://github.com/Void0312Aurora/Tellus-Optimized/blob/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/cube-net-structure-fix-20261110/review.md)。
