@@ -6,22 +6,6 @@ pluginManagement {
 		}
 		gradlePluginPortal()
 		mavenCentral()
-		maven {
-			name = 'NeoForge'
-			url = 'https://maven.neoforged.net/releases/'
-		}
-		maven {
-			name = 'UniminedKappa'
-			url = 'https://maven.outlands.top/releases/'
-		}
-		maven {
-			name = 'Unimined'
-			url = 'https://maven.wagyourtail.xyz/releases/'
-		}
-		maven {
-			name = 'Forge'
-			url = 'https://maven.minecraftforge.net/'
-		}
 	}
 }
 
@@ -31,24 +15,10 @@ plugins {
 
 rootProject.name = 'Tellus'
 
-def availableTellusTargets = [
-	'mc1201',
-	'mc1201-forge',
-	'mc1211',
-	'mc1211-neoforge',
-	'mc12111',
-	'mc12111-neoforge',
-	'mc262',
-	'mc262-neoforge',
-	'mc263',
-	'mc263-neoforge',
-]
-def requestedTellusTargets = providers.gradleProperty('tellusTargets').orNull
-def selectedTellusTargets = requestedTellusTargets == null
-	? availableTellusTargets
-	: requestedTellusTargets.split(',').collect { it.trim() }.findAll { !it.isEmpty() }
-def unknownTellusTargets = selectedTellusTargets - availableTellusTargets
-if (!unknownTellusTargets.isEmpty()) {
-	throw new GradleException("Unknown Tellus target(s): ${unknownTellusTargets.join(', ')}")
+// Existing tools may still pass -PtellusTargets=mc1201. Reject an unsupported
+// target explicitly rather than silently building a different Minecraft version.
+def requestedTarget = providers.gradleProperty('tellusTargets').orNull
+if (requestedTarget != null && requestedTarget.trim() != 'mc1201') {
+	throw new GradleException("This workspace supports only the mc1201 target: ${requestedTarget}")
 }
-selectedTellusTargets.each { include(it) }
+include('mc1201')

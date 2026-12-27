@@ -1,0 +1,29 @@
+import groovy.json.JsonSlurper
+import org.gradle.api.tasks.testing.Test
+
+// Replay the retained travel cohort without Windows cmd.exe's long-argument limit.
+// The original dual-version evidence remains at commit 5abcc47.
+// Replay the active 1.20.1 selection with repository-relative paths.
+allprojects {
+    afterEvaluate {
+        if (project.name == 'mc1201') {
+            def selection = rootProject.file(
+                "tools/fixtures/cube-net-travel/selected-tests.json")
+            if (!selection.isFile()) {
+                throw new GradleException("Retained travel test selection missing: ${selection}")
+            }
+            def names = new JsonSlurper().parse(selection)
+            if (!(names instanceof List) || names.isEmpty()
+                    || names.any { !(it instanceof String) || !(it ==~ /[A-Za-z0-9_.$*]+/) }) {
+                throw new GradleException("Invalid retained travel test selection: ${selection}")
+            }
+            tasks.withType(Test).configureEach {
+                if (name == 'test') {
+                    filter {
+                        names.each { includeTestsMatching(it) }
+                    }
+                }
+            }
+        }
+    }
+}

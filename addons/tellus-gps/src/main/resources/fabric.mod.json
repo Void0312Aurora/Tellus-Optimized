@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "tellus_gps",
+  "version": "0.1.0",
+  "name": "Tellus GPS",
+  "description": "Client-side GPS HUD and navigation controls for Tellus Cube-Net worlds. Press G to toggle the HUD and N to open the GPS panel.",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.yucareux.tellus.gps.TellusGpsClient"]
+  },
+  "mixins": [
+    {
+      "config": "gps.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "1.20.1",
+    "java": ">=17",
+    "fabric-api": "*",
+    "tellus": ">=0.8.5"
+  }
+}

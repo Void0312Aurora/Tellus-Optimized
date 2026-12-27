@@ -1,0 +1,120 @@
+import org.gradle.api.GradleException
+import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.api.tasks.bundling.Jar
+import org.gradle.api.tasks.compile.JavaCompile
+import org.gradle.api.tasks.testing.Test
+
+// Opt in from the existing Tellus checkout; this is not a new Gradle project.
+// ./gradlew -I addons/tellus-gps/build.init.gradle -PtellusTargets=mc1201 \
+//   :mc1201:gpsTest :mc1201:gpsRemapJar --offline --no-daemon --max-workers=1
+// Only GPS output is archived. Tellus and Fabric remain external dependencies.
+gradle.projectsEvaluated {
+    def target = gradle.rootProject.findProject(':mc1201')
+    if (target == null) {
+        throw new GradleException('Tellus GPS requires the mc1201 target: use -PtellusTargets=mc1201')
+    }
+    def addonDir = gradle.rootProject.file('addons/tellus-gps')
+    def addonBuild = new File(addonDir, 'build')
+    def sets = target.extensions.getByType(SourceSetContainer)
+    def main = sets.getByName('main')
+    def client = sets.getByName('client')
+
+    def gps = sets.create('gps')
+    gps.java.setSrcDirs([new File(addonDir, 'src/main/java')])
+    gps.resources.setSrcDirs([new File(addonDir, 'src/main/resources')])
+    gps.java.destinationDirectory.set(new File(addonBuild, 'classes/java/main'))
+    gps.output.resourcesDir = new File(addonBuild, 'resources/main')
+    gps.compileClasspath += target.files(main.output, client.output, main.compileClasspath, client.compileClasspath)
+    gps.runtimeClasspath += target.files(main.output, client.output, main.runtimeClasspath, client.runtimeClasspath)
+
+    def gpsTests = sets.create('gpsTest')
+    gpsTests.java.setSrcDirs([new File(addonDir, 'src/test/java')])
+    gpsTests.resources.setSrcDirs([new File(addonDir, 'src/test/resources')])
+    gpsTests.java.destinationDirectory.set(new File(addonBuild, 'classes/java/test'))
+    gpsTests.output.resourcesDir = new File(addonBuild, 'resources/test')
+    target.configurations.named(gpsTests.implementationConfigurationName).configure {
+        extendsFrom(target.configurations.getByName('testImplementation'))
+    }
+    target.configurations.named(gpsTests.runtimeOnlyConfigurationName).configure {
+        extendsFrom(target.configurations.getByName('testRuntimeOnly'))
+    }
+    gpsTests.compileClasspath += target.files(gps.output, gps.compileClasspath)
+    gpsTests.runtimeClasspath += target.files(gps.output, gps.runtimeClasspath)
+
+    [gps, gpsTests].each { sourceSet ->
+        target.tasks.named(sourceSet.compileJavaTaskName, JavaCompile).configure {
+            options.encoding = 'UTF-8'
+            options.release.set(17)
+        }
+    }
+
+    def gpsTest = target.tasks.register('gpsTest', Test) {
+        group = 'verification'
+        description = 'Runs only the standalone Tellus GPS addon tests.'
+        dependsOn(target.tasks.named(gpsTests.classesTaskName))
+        testClassesDirs = gpsTests.output.classesDirs
+        classpath = gpsTests.runtimeClasspath
+        javaLauncher.set(target.tasks.named('test', Test).flatMap { it.javaLauncher })
+        useJUnitPlatform()
+        maxParallelForks = 1
+        workingDir(addonDir)
+        binaryResultsDirectory.set(new File(addonBuild, 'test-results/test/binary'))
+        reports.junitXml.outputLocation.set(new File(addonBuild, 'test-results/test'))
+        reports.html.outputLocation.set(new File(addonBuild, 'reports/tests/test'))
+        def gameDir = new File(addonBuild, 'test-game')
+        systemProperty('tellus.gameDir', gameDir.absolutePath)
+        systemProperty('tellus.configDir', new File(gameDir, 'config').absolutePath)
+    }
+
+    def gpsJar = target.tasks.register('gpsJar', Jar) {
+        group = 'build'
+        description = 'Packages GPS classes and resources only, in the named namespace.'
+        dependsOn(target.tasks.named(gps.classesTaskName))
+        from(gps.output)
+        archiveBaseName.set('TellusGPS-fabric-1.20.1')
+        archiveVersion.set('0.1.0')
+        archiveClassifier.set('dev')
+        destinationDirectory.set(new File(addonBuild, 'devlibs'))
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+        eachFile { entry ->
+            if (entry.path.endsWith('.class') && !entry.path.startsWith('com/yucareux/tellus/gps/')) {
+                throw new GradleException("Non-GPS class in standalone addon: ${entry.path}")
+            }
+        }
+    }
+
+    // Plugin DSL classes are not on an init script's compile classpath. Resolve
+    // the real type from Loom's already-created decorated task, not a new plugin.
+    Class remapTaskClass = target.tasks.named('remapJar').get().getClass()
+    while (remapTaskClass != null && remapTaskClass.name != 'net.fabricmc.loom.task.RemapJarTask') {
+        remapTaskClass = remapTaskClass.superclass
+    }
+    if (remapTaskClass == null) {
+        throw new GradleException('Existing mc1201 remapJar is not a Loom RemapJarTask')
+    }
+    def gpsRemapJar = target.tasks.register('gpsRemapJar', remapTaskClass) {
+        group = 'build'
+        description = 'Remaps only the GPS addon from named to Fabric intermediary.'
+        dependsOn(gpsJar)
+        inputFile.set(gpsJar.flatMap { it.archiveFile })
+        classpath.setFrom(gps.compileClasspath)
+        sourceNamespace.set('named')
+        targetNamespace.set('intermediary')
+        addNestedDependencies.set(false)
+        nestedJars.setFrom([])
+        includesClientOnlyClasses.set(true)
+        clientOnlySourceSetName.set(gps.name)
+        archiveBaseName.set('TellusGPS-fabric-1.20.1')
+        archiveVersion.set('0.1.0')
+        archiveClassifier.set('')
+        destinationDirectory.set(new File(addonBuild, 'libs'))
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+    target.tasks.register('gpsBuild') {
+        group = 'build'
+        description = 'Tests and remaps the standalone GPS addon without changing Tellus lifecycle tasks.'
+        dependsOn(gpsTest, gpsRemapJar)
+    }
+}

@@ -16,10 +16,10 @@ try {
    $incisionSources = @('SphereWorldModel', 'ClosedQuadSphereTopology',
       'ClosedQuadSphereEmbedding', 'SphericalLatticePrototype', 'SphericalIncisionPolicy',
       'SphereSurfaceMapping', 'ConformalCubedSphere', 'EquiangularCubedSphere') |
-      ForEach-Object { "src/main/java/com/yucareux/tellus/worldgen/global/$_.java" }
+      ForEach-Object { "mc1201/src/main/java/com/yucareux/tellus/worldgen/global/$_.java" }
    $incisionTests = @('ClosedQuadSphereTopologyTest', 'SeamGeometryRegressionTest',
       'SphericalLatticePrototypeTest', 'SphericalIncisionPolicyTest') |
-      ForEach-Object { "src/test/java/com/yucareux/tellus/worldgen/$_.java" }
+      ForEach-Object { "mc1201/src/test/java/com/yucareux/tellus/worldgen/$_.java" }
    & javac --release 21 -encoding UTF-8 -cp $JunitJar -d $incisionClasses @incisionSources @incisionTests tools/SphericalIncisionStudy.java
    if ($LASTEXITCODE -ne 0) { throw 'Fresh compilation failed.' }
    & java -jar $JunitJar execute --class-path $incisionClasses --scan-class-path --disable-ansi-colors --details summary

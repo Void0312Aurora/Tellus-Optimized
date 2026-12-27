@@ -1,6 +1,6 @@
 # Tellus
 
-Tellus is a multiloader mod for Fabric, Forge, and NeoForge that recreates real-world terrain in Minecraft by generating Earth-scale landscapes from geographic data. It focuses on realistic elevation, biome placement, and climate-driven time and weather, aiming to make the world feel like a playable map of our planet.
+Tellus recreates real-world terrain in Minecraft by generating Earth-scale landscapes from geographic data. This fork focuses on Minecraft 1.20.1 with Fabric, with realistic elevation, biome placement, and climate-driven time and weather that make the world feel like a playable map of our planet.
 
 ![Tellus header image](images/Header%20image.png)
 
@@ -10,23 +10,42 @@ Survival note: Some survival features are still missing (including certain struc
 
 Internet & data note: Tellus requires an active internet connection and will not work offline. It downloads terrain, land cover, climate, and weather data on demand; expect ongoing data usage that varies with how much of the world you explore.
 
-Server support note: Tellus must be installed on the server, but is not required on clients. Official server support is not available yet; for now you should create the world in singleplayer first, then move that world to the server (with Tellus installed) so new chunks generate with Tellus.
+### Building heights: native CNBH raster sampling, BHDSI fallback
+
+The shared building source samples **every queried building footprint by geographic position**. It does not require a list of building IDs. Install a native-raster data pack at `tellus/data/building-heights/rasters/manifest.json` inside the game directory, or select one with `-Dtellus.buildings.heightRasterManifest=/absolute/path/to/rasters/manifest.json`. The planar generator, Cube-Net generator, terrain preview and Distant Horizons consume the same height-resolved features.
+
+Prepare a pack from any number of original local source GeoTIFFs:
+
+```bash
+python3 tools/prepare_building_height_rasters.py \
+  --cnbh /data/CNBH10m_X105Y31.tif \
+  --bhdsi /data/bhdsi-label-1.tif \
+  --bhdsi /data/bhdsi-label-2.tif \
+  --output /game/tellus/data/building-heights/rasters
+```
+
+The converter preserves the original projection, grid and pixel values, splitting them into bounded 256×256 gzip-compressed float32 blocks. It does not resample pixels or precompute a building whitelist. Each dataset records its source-file identity, extent, affine transform, CRS and per-block SHA-256. WGS84 geographic and WGS84 UTM rasters are supported. Installing one source tile covers that tile's geographic extent, not all China; add the relevant source files for other regions. Missing source coverage remains explicit.
+
+For each footprint, CNBH uses the intersection-area-weighted median of finite positive native pixels. Any positive aggregate is retained even with partial coverage; it is never blended with BHDSI. Only when the entire CNBH footprint is empty does the sampler query BHDSI at that footprint, using the intersection-area-weighted mode of its floor-derived labels. If both sources are empty, the existing Overture height is preserved. Holes, concave outlines, cross-block footprints and adjacent source tiles are handled geometrically. Declared blocks that are missing, corrupt, or have a wrong hash raise an error rather than silently becoming CNBH-empty. The raster block and geometry-result caches are bounded and thread-safe.
+
+Selected features expose `heightSource` as `CNBH` or `BHDSI_fallback`; CNBH features retain `heightCoverage`. `TellusOsmBuildingSource.buildingHeightSourceStatistics()` reports actual footprint resolution counts, not manifest entry counts. The old `height-overrides.json` eight-building demonstration and `tools/build_height_override_index.py` are **not the active generation data source**; they are retained only as historical regression artifacts. Source caches are not rewritten by sampling. Existing generated world blocks still require regeneration to adopt changed heights.
+
+Server support note: Tellus must be installed on the server, but is not required on clients. Official server support is not available yet; for now you should create the world in singleplayer first, then move that world to the server (with Tellus installed) so new chunks generate with Tellus. Cube-Net’s enhanced client-side staging and seam rendering require Tellus on the client.
 
 *Note: generative AI was used during the creation of this mod.*
 
-## Supported Minecraft versions
+## Supported target and development
 
-| Minecraft Java Edition | Loaders | Java runtime |
-| --- | --- | --- |
-| 1.20.1 | Fabric, Forge | 17 |
-| 1.21.1 | Fabric, NeoForge | 21 |
-| 1.21.11 | Fabric, NeoForge | 21 |
-| 26.2 | Fabric, NeoForge | 25 |
-| 26.3 | Fabric, NeoForge beta | 25 |
+This branch builds **Minecraft Java Edition 1.20.1 with Fabric** (`mc1201`, Java 17 game/runtime toolchain). The upstream multi-loader and later-version builds are not supported by this checkout; their original results remain historical records.
 
-For 26.3, use Fabric Loader 0.19.5 or later with Fabric API 0.160.5+26.3 or later, or NeoForge 26.3.0.3-beta or later for Minecraft 26.3. Distant Horizons 3.3.1 is supported, including the Tellus fork for extended-height worlds and managed terrain downloads.
+From the repository root:
 
-Build all targets with `./gradlew build`, or only the new targets with `./gradlew -PtellusTargets=mc263,mc263-neoforge build`. See [26.3 compatibility notes](docs/minecraft-26.3.md) for the shared-source layout, validation, and possible follow-up features.
+```sh
+./gradlew :mc1201:build
+./gradlew :mc1201:check
+```
+
+`./gradlew build` also builds the single active module. Source sets are the standard `mc1201/src/main`, `mc1201/src/client` and `mc1201/src/test`; Fabric's separate client sources remain distinct from server-safe code. See [Cube-Net generator](docs/cube-net-generator.md), [Tellus GPS](addons/tellus-gps/README.md), [research](docs/research/) and the [validation index](docs/validation/README.md) for geometry, tooling and retained historical results.
 
 ## Features
 
@@ -34,7 +53,9 @@ Build all targets with `./gradlew build`, or only the new targets with `./gradle
 - Highly customizable terrain generation (scale, height limits, and more)
 - Built-in terrain preview screen for visualizing settings before world creation
 - Biomes placed to match real-world climate regions
+- Real-world bedrock on cliffs and mountain faces, drawn as strata that follow the world scale
 - OSM roads, buildings, and map features generated with Arnis-derived logic
+- Optional CNBH-10m building heights with BHDSI fallback provenance
 - Real-time inspired weather and time systems (optional)
 - Distant Horizons integration for long-distance terrain rendering
 - In-game map teleport UI for choosing real-world locations
@@ -45,7 +66,14 @@ Entrances are selected on the rasterized footprint and must connect to the main 
 
 Street lighting uses steel poles, flat cantilever arms, and white light fixtures. Pedestrian streets get compact post lights; local streets use a regular row along one verge; collectors use alternating sides; wide boulevards use opposite pairs. Motorways and rural paths only receive mapped lights. Pole positions follow the complete road geometry, stay outside travel lanes and junction approaches, and remain consistent across chunk boundaries. Mapped lights take priority over generated ones. Whole fixtures are checked for ground support, water, buildings, and walking clearance before placement. Individual lamps are omitted above 1:8 scale; Distant Horizons uses the same layout at its finest detail levels. Existing generated chunks retain their previous lights.
 
-## Third-Party Code
+## Cube-Net datapack generator
+
+The single-Level Cube-Net test dimension can be generated with
+[`tools/create_cube_net_datapack.py`](tools/create_cube_net_datapack.py). Its
+world-setting flags and current integration boundaries are documented in
+[`docs/cube-net-generator.md`](docs/cube-net-generator.md) and
+[`docs/cube-net-integration-status.md`](docs/cube-net-integration-status.md).
+
 
 Tellus includes code derived from Arnis.
 
@@ -64,7 +92,7 @@ Tellus integrates with Distant Horizons (DH) 3.3 or later using API 7.1. When DH
 
 Because Tellus worlds are Earth-scale, DH is strongly recommended and is almost essential for comfortable exploration and long-distance views.
 
-The `3.3.1-tellus.1` fork preserves extended-height LODs and Iris compatibility, adds download-aware generation scheduling, and includes DH's 3.3 rendering improvements and 3.3.1 NeoForge translation fix. Use the matching updated Tellus jar with it. See [compatibility and build notes](docs/distant-horizons-3.3.1.md).
+The `3.3.1-tellus.1` fork preserves extended-height LODs and Iris compatibility, adds download-aware generation scheduling, and includes DH's 3.3 rendering improvements. Use the matching Fabric 1.20.1 DH jar with Tellus. See [compatibility and build notes](docs/distant-horizons-3.3.1.md).
 
 ## Commands
 
@@ -72,6 +100,7 @@ The `3.3.1-tellus.1` fork preserves extended-height LODs and Iris compatibility,
 - `/tellus weather`: Shows local Tellus weather and time information at your current position.
 - `/tellus config weather enable_realtime_time <true|false>`: Overrides the real-time time setting on the server (requires gamemaster permissions).
 - `/tellus config weather enable_realtime_weather <true|false>`: Overrides the real-time weather setting on the server (requires gamemaster permissions).
+- `/tellus config teleport_progress <true|false>`: Overrides the Teleport Progress setting on the server until it restarts (requires gamemaster permissions).
 
 More commands will be added over time.
 
@@ -91,6 +120,7 @@ These options are available in the "Customize World Generation" screen when crea
 - **Height Offset**: Shifts all terrain up or down by a fixed number of blocks. Use this to raise or lower the entire world.
 - **Max Altitude**: Upper world limit in blocks. Set to Automatic to let Tellus compute a safe cap based on your scale settings.
 - **Min Altitude**: Lower world limit in blocks. Set to Automatic to let Tellus compute a safe floor based on your scale settings.
+- **Teleport Progress**: On by default, also in worlds created before the setting existed. When you teleport with the GeoTP map, a chat message says the destination is being prepared and a progress bar shows at the top of the screen until you arrive. The bar is an estimate, because Tellus cannot tell in advance how much terrain data a destination needs.
 - **Water**: Uses Overture Maps `subtype=ocean` surface polygons as the sole ocean and coastline authority. Physical sea and ocean labels do not generate water. Rivers and lakes retain their own Overture feature kinds, and ocean floors use OpenWaters bathymetry with a corrective coastal safety ramp.
 
 ### Ecological Settings (work in progress)
@@ -111,16 +141,17 @@ Tellus reads the live `minecraft:overworld` noise settings, so compatible data p
 Worlds created with earlier 0.8.1 builds keep their already-generated chunks unchanged. Newly generated chunks use the corrected full-depth underground rules, so underground seams may be visible at old chunk borders.
 
 ### Structure Settings
-This section lets you toggle vanilla structures and world features on or off, such as villages, temples, monuments, ruins, and underground features like Deep Dark and amethyst geodes. Some structures (notably Deep Dark and certain ocean structures) may not generate properly yet and are still work in progress.
+This section lets you toggle vanilla structures and world features on or off, such as villages, temples, monuments, ruins, and underground features like Deep Dark and amethyst geodes. Some structures (notably Deep Dark and certain ocean structures) may not generate properly yet and are still work in progress. Explorer maps from chests and cartographers are left out, because finding their targets would load real-world terrain for tens of kilometres on the server thread and freeze the game; shipwreck and ocean ruin treasure maps are unchanged.
+
 
 ### Real-Time Settings
 - **Real-Time Time**: Syncs the in-game day/night cycle to real-world time based on your in-game location, so sunrise and sunset match that location's local clock.
 - **Real-Time Weather**: Pulls live weather conditions for your location and mirrors them in-game (rain, thunder, or snow) instead of Minecraft's default weather rolls.
 - **Historical Snow Coverage** (work in progress): Tracks recent temperature and snowfall data to decide if snow should appear and persist on the ground, creating more realistic seasonal snow coverage.
+- **Lake Freezing**: On by default, also in worlds created before the setting existed. Mapped lakes, ponds and reservoirs freeze from the shore inward when the real-world air temperature is at or below 0 °C and the last three days averaged at or below 0 °C. Their ice melts back to water when it is above 0 °C and the last three days averaged above 0 °C; in between, a lake keeps its ice or open water. Rivers, streams, canals and the sea never freeze. It uses the Open-Meteo temperature that Tellus reads even when Real-Time Weather is off. Turn it off and no water freezes in Tellus worlds; ice that has already formed stays until light melts it, as in vanilla.
 
 ### Compatibility Settings
 - **Distant Horizons Render Mode**: Fast uses Tellus's LOD generator to build simplified distant terrain quickly with lower cost. Detailed asks Distant Horizons to use full chunk generation for far terrain, which is more accurate but significantly slower and heavier. For most setups, keeping Fast LOD generation is recommended.
-- **LOD Water Resolver**: Adds coherent lake beds and smoother water surfaces to Distant Horizons fast LODs directly on the sampled LOD grid, avoiding block-resolution water-region generation.
 - **Coming Soon**: Additional compatibility options are work in progress and currently unavailable.
 
 ### Cache
@@ -132,6 +163,7 @@ This section lets you toggle vanilla structures and world features on or off, su
 - **OpenWaters bathymetry**: Cached bathymetry tiles used for ocean and underwater terrain.
 - **NOAA OISST v2.1**: Cached sea-surface temperature and sea-ice blocks used for ocean climate.
 - **Preloaded terrain**: Terrain areas prepared with Preload Terrain. Deleting removes them; preload the area again to restore fast generation.
+- **Macrostrat geology**: Cached geologic map tiles that give rock faces their local rock.
 - **Total**: Combined size of all Tellus caches (read-only).
 - **Delete cache / Delete all cache**: Removes cached data to free disk space; data will be re-downloaded or rebuilt as needed.
 </details>
@@ -178,6 +210,22 @@ This section lets you toggle vanilla structures and world features on or off, su
 - Publication DOI:
 - https://doi.org/10.1038/sdata.2018.214
 - In-game processing: reprojected and resampled to match the world grid, cached for fast lookup.
+
+### GLiM rock classes
+- Steep faces, bare mountain ground and the mountain body under them use the local rock class of the Global Lithological Map (GLiM): granite, limestone, basalt, sandstone, schist and the rest of its 16 classes. Before this, steep faces turned to deepslate everywhere.
+- Source: OpenLandMap lithology class map at 250 m (Hengl, 2018), derived from the USGS global ecological land units and GLiM (Hartmann and Moosdorf, 2012).
+- https://doi.org/10.5281/zenodo.1464846
+- License: CC BY-SA 4.0 for the bundled derived lookup only.
+- In-game processing: bundled as a 60-arc-second (about 1.85 km) lookup, so it needs no network access; a smooth warp bends the cell borders. Layered rock is cut into beds along real height, so a bed sits at the same real height at every world scale. Beds thinner than one block are left out, so coarse scales show one rock per slope. Sediment in deserts uses red-bed colours.
+- Newly generated chunks use the new rock. Existing chunks keep their deepslate faces, so seams can show at old chunk borders.
+
+### Macrostrat geologic maps
+- Where a local, state or national geologic map exists, rock faces use its map unit instead of the GLiM class: the Grand Canyon shows its formations in order, the Lauterbrunnen cliffs their Jurassic limestone. Coverage is best in the United States, Canada, Switzerland, Spain, Great Britain and New Zealand; elsewhere, including the Himalaya, the Andes, Norway and Japan, GLiM fills in.
+- Source: Macrostrat, which merges more than 800 published geologic maps. Peters, S.E., Husson, J.M., and Czaplewski, J. (2018), "Macrostrat: a platform for geological data integration and deep-time Earth crust research", Geochemistry, Geophysics, Geosystems, 19.
+- https://macrostrat.org/
+- License: CC BY 4.0. Each map unit comes from a source map listed by Macrostrat at https://macrostrat.org/maps.
+- In-game processing: `carto` vector tiles are fetched only when a rock face first needs them, at a zoom chosen from the world scale (zoom 14 at 1:1, zoom 12 at 1:30, zoom 7 at 1:1000), cached on disk and read into a grid of map units. Each unit's rock, colour and "Minor" words choose its strata blocks, and a unit of two rocks interbeds them. Continental and world maps, buried-basement maps, loose cover such as alluvium or till, ice and water fall back to GLiM, as do scales coarser than about 1:1200 and far LODs.
+- Set `tellus.macrostrat.enabled=false` to use GLiM only. Newly generated chunks use the map rock; chunks generated while Macrostrat was unreachable keep GLiM rock.
 
 ### Mapterhorn terrain DEM
 - Source: Mapterhorn global terrain tiles.

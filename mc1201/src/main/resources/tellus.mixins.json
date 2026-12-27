@@ -4,6 +4,7 @@
 	"compatibilityLevel": "JAVA_17",
 	"mixins": [
 		"BiomeFreezeMixin",
+		"IceBlockMeltMixin",
 		"BiomePrecipitationMixin",
 		"BlockPosHighYMixin",
 		"ChunkSerializerHighYMixin",
@@ -16,6 +17,8 @@
 		"HeightRangePlacementMixin",
 		"LevelHighYPackedCoordinateMixin",
 		"MinecraftServerInitialSpawnMixin",
+		"TellusNativeChunkSaveMixin",
+		"TellusNativeRecoveryStartupMixin",
 		"OceanMonumentBuildingMixin",
 		"OceanMonumentStructureMixin",
 		"SphericalEntityMoveMixin",

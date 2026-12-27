@@ -10,6 +10,7 @@ import com.yucareux.tellus.worldgen.global.SphereFaceTopology;
 import com.yucareux.tellus.worldgen.global.SphereSingularityPolicy;
 import com.yucareux.tellus.worldgen.global.SphereSurfaceMotion;
 import com.yucareux.tellus.worldgen.global.SphereWorldModel;
+import com.yucareux.tellus.world.data.osm.OsmQueryMode;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -43,7 +44,13 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  * First engine entry point for one canonical spherical face, with radial column
  * storage. An explicit planet id connects six matching face dimensions.
  */
-public final class SphereFaceChunkGenerator extends ChunkGenerator {
+public final class SphereFaceChunkGenerator extends ChunkGenerator implements com.yucareux.tellus.worldgen.runtime.TellusNativeProductionOwner {
+   private final com.yucareux.tellus.worldgen.runtime.TellusNativeProductionPipeline production =
+      new com.yucareux.tellus.worldgen.runtime.TellusNativeProductionPipeline("sphere-face");
+   @Override public com.yucareux.tellus.worldgen.runtime.TellusNativeProductionPipeline nativeProductionPipeline() { return production; }
+   @Override public com.yucareux.tellus.worldgen.runtime.TellusGeneratorRuntime createNativeRuntimeAdapter() {
+      return com.yucareux.tellus.worldgen.runtime.TellusMinecraft1201RuntimeFactories.create(this).orElseThrow();
+   }
    public static final Codec<SphereFaceChunkGenerator> CODEC = RecordCodecBuilder.create(instance -> instance.group(
       Codec.intRange(2, 2).fieldOf("geometry_version").forGetter(generator -> 2),
       Codec.STRING.fieldOf("mapping").forGetter(generator -> generator.model().mappingId()),
@@ -149,6 +156,94 @@ public final class SphereFaceChunkGenerator extends ChunkGenerator {
    public SphereSingularityPolicy singularityPolicy() { return this.singularityPolicy; }
    public SphereSurfaceMotion surfaceMotion() { return this.surfaceMotion; }
 
+   /** Explicit opt-in vertical biome volume planner; no default lifecycle hook. */
+   public com.yucareux.tellus.worldgen.decision.TellusBiomeVolumePlanner semanticBiomeVolumePlanner() {
+      return com.yucareux.tellus.worldgen.decision.TellusBiomeVolumePlanner.fromResolver(request -> {
+         var generation = request.generation();
+         Runnable validateProfile = () -> {
+            if (Double.compare(generation.worldScale(), this.worldScale()) != 0
+               || generation.seaLevel() != this.seaLevel || generation.minY() != this.minY
+               || (long)generation.maxYExclusive() != (long)this.minY + this.height
+               || generation.worldSeed() != this.materializer.worldSeed()) {
+               throw new IllegalArgumentException("Sphere-Face biome volume differs from active generator profile/seed");
+            }
+         };
+         validateProfile.run();
+         for (var context : request.columns()) {
+            var coordinate = context.targetCoordinate();
+            if (!(coordinate.owner() instanceof com.yucareux.tellus.worldgen.global.SphericalOwnerView owner)
+               || owner.block().face() != this.face) {
+               throw new IllegalArgumentException("Sphere-Face biome volume requires active face owner anchors");
+            }
+            this.model.chartForBlock(owner.block().face(), owner.block().blockX(), owner.block().blockZ());
+            if (!this.model.blockForGeo(coordinate.geo()).equals(owner.block())) {
+               throw new IllegalArgumentException("Sphere-Face biome volume owner does not match geographic point");
+            }
+            this.singularityPolicy.requireTerrainMaterialization(owner.chunk());
+         }
+         return (context, quartX, quartY, quartZ) -> {
+            validateProfile.run();
+            var biome = this.biomeSource.getNoiseBiome(quartX, quartY, quartZ, Climate.empty());
+            return biome.unwrapKey().map(key -> new com.yucareux.tellus.worldgen.decision.BiomeDecision(
+               key.location().toString(), true)).orElseGet(com.yucareux.tellus.worldgen.decision.BiomeDecision::unknown);
+         };
+      }, this.model);
+   }
+
+   /** Explicit exact native provider; construction and terminal requests do not initialize sources. */
+   public com.yucareux.tellus.worldgen.sample.TellusSphericalSampleProvider semanticSampleProvider() {
+      return com.yucareux.tellus.worldgen.sample.TellusSphericalSampleProvider.forSphereFaceNativeColumns(request -> {
+         if (!(request.coordinate().owner() instanceof com.yucareux.tellus.worldgen.global.SphericalOwnerView owner)
+            || owner.block().face() != this.face
+            || Double.compare(request.geometry().worldScale(), this.worldScale()) != 0
+            || request.cacheKey().worldSeed() != this.materializer.worldSeed()) {
+            throw new IllegalArgumentException("native Sphere-Face sample differs from generator face/scale/seed");
+         }
+         this.model.chartForBlock(owner.block().face(), owner.block().blockX(), owner.block().blockZ());
+         if (!this.model.blockForGeo(request.coordinate().geo()).equals(owner.block())) {
+            throw new IllegalArgumentException("native Sphere-Face sample owner does not match geographic point");
+         }
+         this.singularityPolicy.requireTerrainMaterialization(owner.chunk());
+         return this.terrainGrid(owner.chunk()).column((int)Math.floorMod(owner.block().blockX(), 16L),
+            (int)Math.floorMod(owner.block().blockZ(), 16L));
+      });
+   }
+
+   /** Explicit fixed-biome column kernel; no terrain reads, biome writes or default hook. */
+   public com.yucareux.tellus.worldgen.decision.TellusSphericalDecisionKernel semanticColumnKernel() {
+      return new com.yucareux.tellus.worldgen.decision.TellusSphericalDecisionKernel(
+         com.yucareux.tellus.worldgen.decision.TellusSphericalDecisionKernel.Settings.DEFAULT,
+         (generation, coordinate, sample, terrainY) -> {
+            if (!(coordinate.owner() instanceof com.yucareux.tellus.worldgen.global.SphericalOwnerView owner)
+               || owner.block().face() != this.face
+               || Double.compare(generation.worldScale(), this.worldScale()) != 0
+               || generation.seaLevel() != this.seaLevel || generation.minY() != this.minY
+               || (long)generation.maxYExclusive() != (long)this.minY + this.height
+               || generation.worldSeed() != this.materializer.worldSeed()) {
+               throw new IllegalArgumentException("native Sphere-Face kernel differs from generator face/profile/seed");
+            }
+            this.model.chartForBlock(owner.block().face(), owner.block().blockX(), owner.block().blockZ());
+            if (!this.model.blockForGeo(coordinate.geo()).equals(owner.block())) {
+               throw new IllegalArgumentException("native Sphere-Face owner does not match geographic point");
+            }
+            this.singularityPolicy.requireTerrainMaterialization(owner.chunk());
+            var engine = this.topology.engineCoordinate(owner.chunk());
+            int x = Math.toIntExact(Math.addExact(Math.multiplyExact(engine.chunkX(), 16L),
+               Math.floorMod(owner.block().blockX(), 16L)));
+            int z = Math.toIntExact(Math.addExact(Math.multiplyExact(engine.chunkZ(), 16L),
+               Math.floorMod(owner.block().blockZ(), 16L)));
+            var biome = this.biomeSource.getNoiseBiome(net.minecraft.core.QuartPos.fromBlock(x),
+               net.minecraft.core.QuartPos.fromBlock(terrainY), net.minecraft.core.QuartPos.fromBlock(z), Climate.empty());
+            return biome.unwrapKey().map(key -> new com.yucareux.tellus.worldgen.decision.BiomeDecision(
+               key.location().toString(), true))
+               .orElseGet(com.yucareux.tellus.worldgen.decision.BiomeDecision::unknown);
+         });
+   }
+
+   void setWorldSeed(long worldSeed) {
+      this.materializer.setWorldSeed(worldSeed);
+   }
+
    /** Engine coordinates are centered on this face, not a Mercator plane. */
    public SphereWorldModel.SphereChunkAddress address(ChunkPos pos) {
       return this.topology.address(this.face, pos.x, pos.z);
@@ -169,8 +264,10 @@ public final class SphereFaceChunkGenerator extends ChunkGenerator {
    public CompletableFuture<ChunkAccess> createBiomes(
       Executor executor, RandomState random, Blender blender, StructureManager structures, ChunkAccess chunk
    ) {
-      chunk.fillBiomesFromNoise(this.biomeSource, Climate.empty());
-      return CompletableFuture.completedFuture(chunk);
+      return CompletableFuture.completedFuture(production.run(
+         com.yucareux.tellus.worldgen.runtime.TellusNativeProductionPipeline.Stage.BIOMES, chunk, "sphere fixed native biome volume", lease -> {
+            chunk.fillBiomesFromNoise(this.biomeSource, Climate.empty()); return chunk;
+         }));
    }
 
    @Override
@@ -183,11 +280,17 @@ public final class SphereFaceChunkGenerator extends ChunkGenerator {
 
    CompletableFuture<ChunkAccess> fillFromNoiseAt(Executor executor, ChunkAccess chunk,
       SphereWorldModel.SphereChunkAddress address) {
-      return CompletableFuture.supplyAsync(() -> {
+      return CompletableFuture.supplyAsync(() -> production.run(
+         com.yucareux.tellus.worldgen.runtime.TellusNativeProductionPipeline.Stage.TERRAIN, chunk,
+         "sphere native-grid provider -> spherical kernel -> shared chunk writer", lease -> {
          var grid = this.terrainGrid(address);
-         this.materializer.fill(chunk, grid);
+         if (production.enabled()) TellusNativeSphericalTerrainStage.fill(chunk, this.model, null, grid,
+            new com.yucareux.tellus.worldgen.decision.TellusGenerationContext(this.materializer.worldSeed(), this.worldScale(), this.seaLevel,
+               this.minY, this.minY + this.height), com.yucareux.tellus.worldgen.decision.TellusSphericalDecisionKernel.Settings.DEFAULT,
+            null, new com.yucareux.tellus.worldgen.write.TellusMinecraft1201SemanticMapper(), lease);
+         else this.materializer.fill(chunk, grid);
          return chunk;
-      }, executor);
+      }), executor);
    }
 
    private SphereTerrainMaterializer.ColumnPlan column(int x, int z, LevelHeightAccessor accessor) {
@@ -218,11 +321,25 @@ public final class SphereFaceChunkGenerator extends ChunkGenerator {
    }
 
    /** A distant cell samples one canonical point instead of generating 256 columns. */
-   SphereChunkSampler.SurfaceData terrainPoint(SphereWorldModel.SphereBlockAddress address, int cellSize) {
+   SphereChunkSampler.Column terrainPoint(SphereWorldModel.SphereBlockAddress address, int cellSize) {
       var chunk = new SphereWorldModel.SphereChunkAddress(address.face(),
          Math.floorDiv(address.blockX(), 16L), Math.floorDiv(address.blockZ(), 16L));
       this.singularityPolicy.requireTerrainMaterialization(chunk);
-      return this.sampler.get().samplePoint(this.model.surfacePoint(address), this.worldScale() * cellSize);
+      SphereWorldModel.GeoPoint point = this.model.surfacePoint(address);
+      return new SphereChunkSampler.Column(address, point,
+         this.sampler.get().samplePoint(point, this.worldScale() * cellSize));
+   }
+
+   SphereChunkSampler.FeatureData sampleFeatures(
+      SphereWorldModel.SphereChunkAddress address, double marginMeters, OsmQueryMode mode
+   ) {
+      this.singularityPolicy.requireTerrainMaterialization(address);
+      return this.sampler.get().sampleFeatures(
+         address, marginMeters, mode,
+         TellusWorldgenSources.osmBuildings(),
+         TellusWorldgenSources.osmRoads(),
+         TellusWorldgenSources.osmWater()
+      );
    }
 
    int getBaseHeightAt(SphereWorldModel.SphereChunkAddress address, int x, int z,
@@ -268,8 +385,14 @@ public final class SphereFaceChunkGenerator extends ChunkGenerator {
    @Override public int getMinY() { return this.minY; }
    @Override public void buildSurface(WorldGenRegion level, StructureManager structures, RandomState random, ChunkAccess chunk) { }
    @Override public void applyCarvers(WorldGenRegion level, long seed, RandomState random, BiomeManager biomes,
-      StructureManager structures, ChunkAccess chunk, GenerationStep.Carving step) { }
-   @Override public void applyBiomeDecoration(WorldGenLevel level, ChunkAccess chunk, StructureManager structures) { }
+      StructureManager structures, ChunkAccess chunk, GenerationStep.Carving step) {
+      if (step == GenerationStep.Carving.AIR) production.run(com.yucareux.tellus.worldgen.runtime.TellusNativeProductionPipeline.Stage.CARVERS,
+         chunk, "sphere empty native carvers", lease -> null);
+   }
+   @Override public void applyBiomeDecoration(WorldGenLevel level, ChunkAccess chunk, StructureManager structures) {
+      production.run(com.yucareux.tellus.worldgen.runtime.TellusNativeProductionPipeline.Stage.DECORATION,
+         chunk, "sphere empty native decoration", lease -> null);
+   }
    @Override public void spawnOriginalMobs(WorldGenRegion level) { }
    @Override public void createStructures(RegistryAccess registry, ChunkGeneratorStructureState state,
       StructureManager structures, ChunkAccess chunk, StructureTemplateManager templates) { }

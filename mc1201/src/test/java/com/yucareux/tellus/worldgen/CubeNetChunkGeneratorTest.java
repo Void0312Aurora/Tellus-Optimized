@@ -8,6 +8,7 @@ import com.yucareux.tellus.worldgen.global.SphereWorldModel;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.MappedRegistry;
@@ -25,6 +26,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.FixedBiomeSource;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.UpgradeData;
@@ -70,7 +72,21 @@ class CubeNetChunkGeneratorTest {
    }
 
    @Test
-   void resolvesAndGeneratesAnInteriorPlanarChunkThroughItsCanonicalFace() {
+   void filteredStructureLookupExcludesDisabledStructureSets() {
+       var provider = VanillaRegistries.createLookup();
+       var structureSets = provider.lookupOrThrow(Registries.STRUCTURE_SET);
+       var disabled = new TellusStructurePolicy.StructureToggles(
+          false, false, false, false, false, false, false, false, false, false,
+          false, false, false, false, false, false, false, false, false);
+       var filtered = new FilteredStructureLookup(structureSets, new TellusStructurePolicy(disabled)::enabledSet);
+       ResourceKey<StructureSet> villages = ResourceKey.create(Registries.STRUCTURE_SET,
+          new net.minecraft.resources.ResourceLocation("minecraft", "villages"));
+       assertTrue(structureSets.get(villages).isPresent());
+       assertTrue(filtered.listElements().noneMatch(holder -> holder.key().equals(villages)));
+    }
+
+    @Test
+    void resolvesAndGeneratesAnInteriorPlanarChunkThroughItsCanonicalFace() {
       AtomicInteger calls = new AtomicInteger();
       var generator = new CubeNetChunkGenerator(new FixedBiomeSource(plains), 1.0, 64, -64, 384,
          (point, resolution) -> {
@@ -89,6 +105,28 @@ class CubeNetChunkGeneratorTest {
          planar.getMinBlockZ())).is(Blocks.STONE));
       assertEquals(75, generator.getBaseHeight(planar.getMinBlockX(), planar.getMinBlockZ(),
          net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, chunk, null));
+   }
+
+   @Test
+   void geodeticSurfacePositionUsesCanonicalFaceAndRoundTripsCoordinates() {
+       var generator = new CubeNetChunkGenerator(new FixedBiomeSource(plains), 1.0, 64, -64, 384,
+          (point, resolution) -> new SphereChunkSampler.SurfaceData(10.0, 30));
+       BlockPos target = generator.surfacePosition(LevelHeightAccessor.create(-64, 384), 0.0, 0.0).orElseThrow();
+       assertEquals(75, target.getY());
+       assertTrue(Math.abs(generator.latitudeFromBlock(target.getX(), target.getZ())) < 0.1);
+       assertTrue(Math.abs(generator.longitudeFromBlock(target.getX(), target.getZ())) < 0.1);
+       var projected = generator.adapter().layout().fromPlanar(
+          new CubeNetLayout.PlanarPoint(target.getX() + 0.5, target.getZ() + 0.5));
+       assertEquals(generator.model().blockForGeo(new SphereWorldModel.GeoPoint(0.0, 0.0, 0.0)).face(), projected.face().index());
+    }
+
+   @Test
+   void initialSpawnPositionUsesEarthDefaultGeodeticCoordinates() {
+      var generator = new CubeNetChunkGenerator(new FixedBiomeSource(plains), 1.0, 64, -64, 384,
+         (point, resolution) -> new SphereChunkSampler.SurfaceData(10.0, 30));
+      BlockPos expected = generator.surfacePosition(LevelHeightAccessor.create(-64, 384),
+         EarthGeneratorSettings.DEFAULT.spawnLatitude(), EarthGeneratorSettings.DEFAULT.spawnLongitude()).orElseThrow();
+      assertEquals(expected, generator.getInitialSpawnPosition(LevelHeightAccessor.create(-64, 384)));
    }
 
    @Test
@@ -244,6 +282,37 @@ class CubeNetChunkGeneratorTest {
       assertThrows(IllegalArgumentException.class, () -> CubeNetChunkGenerator.CODEC.parse(ops, generator));
    }
 
+   @Test
+   void cubeNetBiomeSourceCodecParsesWorldGenerationToggles() {
+      var provider = VanillaRegistries.createLookup();
+      var lookup = provider.lookupOrThrow(Registries.BIOME);
+      JsonObject source = new JsonObject();
+      source.addProperty("world_scale", 1000.0);
+      source.addProperty("apron_chunks", 5);
+      JsonObject fallback = new JsonObject();
+      fallback.addProperty("biome", "minecraft:plains");
+      source.add("fallback", fallback);
+      JsonObject settings = new JsonObject();
+      settings.addProperty("lake_freezing", false);
+      settings.addProperty("lava_pools", true);
+      settings.addProperty("geodes", true);
+      settings.addProperty("enable_water", false);
+      settings.addProperty("teleport_progress", false);
+      settings.addProperty("height_offset", 96);
+      settings.addProperty("spawn_latitude", 35.3606);
+      settings.addProperty("spawn_longitude", 138.7274);
+      source.add("settings", settings);
+      var ops = RegistryOps.create(JsonOps.INSTANCE, provider);
+      var decoded = CubeNetBiomeSource.CODEC.codec().parse(ops, source).getOrThrow(false, failure -> fail(failure));
+      assertFalse(decoded.settings().lakeFreezing());
+      assertTrue(decoded.settings().lavaPools());
+      assertTrue(decoded.settings().geodes());
+      assertFalse(decoded.settings().enableWater());
+      assertFalse(decoded.settings().teleportProgress());
+      assertEquals(96, decoded.settings().heightOffset());
+      assertEquals(35.3606, decoded.settings().spawnLatitude(), 0.000001);
+      assertEquals(138.7274, decoded.settings().spawnLongitude(), 0.000001);
+   }
    @Test
    void materializedColumnsFollowThePlanarOrientationOnEveryFace() {
       for (var face : CubeNetLayout.Face.values()) {

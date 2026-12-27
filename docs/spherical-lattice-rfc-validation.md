@@ -269,7 +269,7 @@ collision, or client rendering.
 ### Conformal reference follow-up
 
 The source-traceable CCAM-series candidate now also implements the versioned
-runtime `SphereSurfaceMapping` contract under `src/main`. `SphereWorldModel`
+runtime `SphereSurfaceMapping` contract under `mc1201/src/main`. `SphereWorldModel`
 and the Fabric generator default to `rancic-ccam30-double-v1`; the old
 equiangular map remains an explicit research comparison through
 `EquiangularCubedSphere`. See [the conformal experiment](research/conformal-cube-validation.md)

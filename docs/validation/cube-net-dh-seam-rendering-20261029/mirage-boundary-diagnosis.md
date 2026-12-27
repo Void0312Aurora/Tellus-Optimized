@@ -1,5 +1,7 @@
 # Cube-Net DH renderer and boundary diagnosis (2026-10-30)
 
+> Dated validation or diagnostic record. Original run artifacts, commands and source paths are retained at [5abcc47](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation); this is not a fresh pass for the current single-target checkout.
+
 This note records the current Prism run after the earlier renderer batches. It
 keeps visual observations, protocol state, and source-level diagnosis separate.
 

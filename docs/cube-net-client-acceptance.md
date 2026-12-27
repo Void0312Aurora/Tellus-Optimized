@@ -5,6 +5,10 @@ the ordinary Minecraft renderer. Passing the server packet-sink check does not
 establish client movement or rendering acceptance. Distant Horizons, Sodium and
 other renderer combinations need separate runs.
 
+The renderer/version matrix and its automated contract checks live in
+[`validation/cube-net-acceptance-matrix-20261106/README.md`](validation/cube-net-acceptance-matrix-20261106/README.md);
+run `python tools/check_cube_net_acceptance.py` for the static layer.
+
 ## Current status and rendering handoff (2026-10-26)
 
 Ordinary Fabric/Indigo runs now cover walking/sprinting in both directions,
@@ -1521,7 +1525,7 @@ bounded terrain consistency, not hitch-free loading or global elevation and
 dataset coverage.
 
 The [portable evidence directory](validation/terrain-stability-20261026/) contains
-the compact comparison, per-chunk hashes, saved-region inspection and two
-near-ground screenshots. Full logs, test saves and remaining captures stay in
+the compact comparison, per-chunk hashes and saved-region inspection. The two
+near-ground screenshots remain in the [historical snapshot](https://github.com/Void0312Aurora/Tellus-Optimized/tree/5abcc4733debe8ba4a7286aada2ff6fae7161d88/docs/validation/terrain-stability-20261026). Full logs, test saves and remaining captures stay in
 `D:/workshop/Game/mc-pilot-deployment/terrain-stability-20261026/`. The original synthetic saves were retained. The
 client/server were left running on `world-terrain-repeat-20261026` for review.

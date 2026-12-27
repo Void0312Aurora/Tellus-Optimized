@@ -12,10 +12,10 @@ try {
    $conformalSources = @('SphereWorldModel','ClosedQuadSphereTopology','ClosedQuadSphereEmbedding',
       'SphericalLatticePrototype','SphericalIncisionPolicy','SphereSurfaceMapping',
       'ConformalCubedSphere','EquiangularCubedSphere') |
-      ForEach-Object { "src/main/java/com/yucareux/tellus/worldgen/global/$_.java" }
+      ForEach-Object { "mc1201/src/main/java/com/yucareux/tellus/worldgen/global/$_.java" }
    $conformalTests = @('ClosedQuadSphereTopologyTest','SeamGeometryRegressionTest',
       'SphericalLatticePrototypeTest','SphericalIncisionPolicyTest') |
-      ForEach-Object { "src/test/java/com/yucareux/tellus/worldgen/$_.java" }
+      ForEach-Object { "mc1201/src/test/java/com/yucareux/tellus/worldgen/$_.java" }
    $conformalTools = Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.java' | ForEach-Object FullName
    & javac --release 21 -encoding UTF-8 -cp $JunitJar -d $conformalClasses @conformalSources @conformalTests @conformalTools
    if ($LASTEXITCODE -ne 0) { throw 'Fresh compilation failed.' }

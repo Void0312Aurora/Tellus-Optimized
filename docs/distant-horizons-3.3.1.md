@@ -1,5 +1,7 @@
 # Distant Horizons 3.3.1 integration
 
+> The multi-version matrix below describes the separately maintained Distant Horizons fork and its historical integration checks. The current Tellus checkout builds Fabric 1.20.1 only, and no new multi-version DH acceptance is claimed here.
+
 The Tellus fork is now based on upstream **3.3.1**, with release version
 `3.3.1-tellus.1` and API **7.1.0**. It supports Fabric on Minecraft 1.20.1, 1.21.1,
 1.21.11, 26.2, and 26.3; Forge on 1.20.1; and NeoForge on the other four versions.
